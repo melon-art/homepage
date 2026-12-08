@@ -134,10 +134,11 @@
     get mode() { return mode; }, get canEdit() { return !!state?.canEdit && !failure; },
     get initialized() { return !!state?.initialized; }, get profileVersion() { return state?.profileRevision; },
     get englishName() { return ((mode === 'pending' ? legacy?.profile : state?.profile)?.englishName || '').trim().slice(0, 80); },
-    async profile() {
+    async profile({ hydrate = true } = {}) {
       await refresh();
       if (mode === 'pending') return { ...legacy.profile };
       const value = { ...state.profile };
+      if (!hydrate) return value;
       await Promise.all(['photo', 'cv'].map(async key => {
         if (value[key]) value[key] = { name: value[key].name, data: await assetData(value[key]) };
       }));

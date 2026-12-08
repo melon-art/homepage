@@ -23,7 +23,7 @@
     return { name: value.name.replace(/[\x00-\x1f/\\]/g, '').slice(0, 200) || (key === 'photo' ? 'photo' : 'resume.pdf'), data: value.data };
   }
 
-  function normalize(value) {
+  function normalize(value, { allowStoredPaths = false } = {}) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid profile');
     const result = {};
     for (const [key, limit] of Object.entries(limits)) {
@@ -31,7 +31,19 @@
       result[key] = (value[key] || '').trim().slice(0, limit);
     }
     result.introductionRuns = AboutContent.normalize(value.introductionRuns, result.introduction);
-    for (const key of Object.keys(assetLimits)) result[key] = normalizeAsset(value[key], key);
+    for (const key of Object.keys(assetLimits)) {
+      const asset = value[key];
+      if (!allowStoredPaths || !asset?.path) {
+        result[key] = normalizeAsset(asset, key);
+        continue;
+      }
+      const extension = key === 'photo' ? '(png|jpg|webp)' : 'pdf';
+      const path = new RegExp('^assets/(uploads|published)/[a-f0-9]{64}\\.' + extension + '$');
+      result[key] = path.test(asset.path) ? {
+        name: String(asset.name || (key === 'photo' ? 'photo' : 'resume.pdf')).replace(/[\x00-\x1f/\\]/g, '').slice(0, 200),
+        path: asset.path
+      } : null;
+    }
     return result;
   }
 
@@ -188,7 +200,9 @@
     async function render() {
       const current = ++generation;
       let profile;
-      try { profile = await read(); } catch (error) { if (typeof notify === "function") notify(error.message); return; }
+      try {
+        profile = normalize(await SiteStorage.profile({ hydrate: false }), { allowStoredPaths: true });
+      } catch (error) { if (typeof notify === "function") notify(error.message); return; }
       if (current !== generation) return;
       for (const [element, fallback] of defaults) element.textContent = profile[element.dataset.profileField] || fallback;
       const wordmark = document.querySelector('.wordmark');
@@ -196,7 +210,16 @@
       portrait.classList.toggle('has-photo', Boolean(profile.photo));
       if (profile.photo) {
         const image = portrait.querySelector('img') || document.createElement('img');
-        if (image.getAttribute('src') !== profile.photo.data) image.src = profile.photo.data;
+        const source = profile.photo.path || profile.photo.data;
+        image.decoding = 'async';
+        image.onerror = () => {
+          if (!portrait.contains(image) || image.getAttribute('src') !== source) return;
+          portrait.replaceChildren(placeholder.cloneNode(true));
+          portrait.classList.remove('has-photo');
+          portrait.setAttribute('role', 'img');
+          portrait.setAttribute('aria-label', '个人照片暂时无法显示');
+        };
+        if (image.getAttribute('src') !== source) image.src = source;
         image.alt = (profile.name || '个人') + '的照片';
         if (image.parentNode !== portrait) portrait.replaceChildren(image);
         portrait.removeAttribute('role');
@@ -224,15 +247,18 @@
 
     cvButton.addEventListener('click', () => {
       if (!currentCv) return;
-      const bytes = Uint8Array.from(atob(currentCv.data.split(',')[1]), character => character.charCodeAt(0));
-      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      let url = currentCv.path;
+      if (!url) {
+        const bytes = Uint8Array.from(atob(currentCv.data.split(',')[1]), character => character.charCodeAt(0));
+        url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      }
       const link = document.createElement('a');
       link.href = url;
       link.download = currentCv.name;
       document.body.appendChild(link);
       link.click();
       link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      if (url.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(url), 30000);
     });
     render();
     window.addEventListener('pageshow', render);
