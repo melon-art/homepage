@@ -4,6 +4,66 @@
   const attached = new WeakMap();
   const mobile = matchMedia('(max-width:820px)');
 
+  function menuLinks(section) {
+    return section.menu.map(id => {
+      const link = document.createElement('a');
+      link.textContent = SitePages.page(id).label;
+      link.href = SitePages.resolve(id);
+      if (new URL(link.href).pathname === location.pathname) link.setAttribute('aria-current', 'page');
+      return link;
+    });
+  }
+
+  function desktopBlogMenu(surface) {
+    const group = surface.querySelector('[data-blog-menu]');
+    const trigger = group?.querySelector('a');
+    const section = window.SitePages?.section('hobbies');
+    if (!trigger || !section?.menu) return;
+    const submenu = document.createElement('div');
+    submenu.className = 'home-submenu';
+    submenu.id = 'site-blog-submenu';
+    submenu.hidden = true;
+    const dropdown = document.createElement('div');
+    dropdown.className = 'home-dropdown';
+    dropdown.append(...menuLinks(section));
+    submenu.append(dropdown);
+    group.append(submenu);
+    trigger.setAttribute('aria-controls', submenu.id);
+
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    function show(open) {
+      group.classList.toggle('is-open', open);
+      trigger.setAttribute('aria-expanded', String(open));
+      submenu.hidden = !open;
+    }
+    show(false);
+    group.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') show(true); }, { signal });
+    group.addEventListener('pointerleave', event => { if (event.pointerType === 'mouse' && !submenu.contains(document.activeElement)) show(false); }, { signal });
+    group.addEventListener('focusout', event => { if (!group.contains(event.relatedTarget)) show(false); }, { signal });
+    group.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !submenu.hidden) {
+        event.preventDefault();
+        show(false);
+        trigger.focus();
+      }
+      if (event.target === trigger && ['ArrowDown', 'ArrowUp', ' '].includes(event.key)) {
+        event.preventDefault();
+        show(true);
+        const links = dropdown.querySelectorAll('a');
+        links[event.key === 'ArrowUp' ? links.length - 1 : 0].focus();
+      }
+    }, { signal });
+    document.addEventListener('pointerdown', event => { if (!group.contains(event.target)) show(false); }, { signal });
+    return () => {
+      listeners.abort();
+      show(false);
+      submenu.remove();
+      trigger.removeAttribute('aria-controls');
+      trigger.removeAttribute('aria-expanded');
+    };
+  }
+
   function mobileNavigation(surface) {
     const home = window.SitePages?.resolve('about');
     if (!home) return null;
@@ -46,7 +106,19 @@
       return item;
     }
     for (const section of SitePages.sections) {
-      addItem(section.label, SitePages.resolve(section.primary));
+      if (!section.menu || !surface.querySelector('[data-blog-menu]')) {
+        addItem(section.label, SitePages.resolve(section.primary));
+        continue;
+      }
+      const details = document.createElement('details');
+      details.className = 'mobile-navigation-group';
+      const summary = document.createElement('summary');
+      summary.textContent = section.label;
+      const children = document.createElement('div');
+      children.append(...menuLinks(section));
+      details.open = Boolean(children.querySelector('[aria-current="page"]'));
+      details.append(summary, children);
+      links.append(details);
     }
     const settings = addItem('设置', 'settings.html');
     const close = () => { if (drawer.open) drawer.close(); };
@@ -76,6 +148,7 @@
     if (attached.has(shell)) return attached.get(shell);
     const surface = shell.querySelector('.navigation-surface');
     if (!surface) return () => {};
+    const removeBlogMenu = desktopBlogMenu(surface);
     const compact = mobileNavigation(surface);
     shell.classList.toggle('has-mobile-navigation', Boolean(compact));
     let previousY = Math.max(0, scrollY), direction = 0, travel = 0, frame = 0, height = 0;
@@ -128,6 +201,7 @@
       mobile.removeEventListener('change', resetNavigation);
       document.removeEventListener('keydown', onKey); surface.removeEventListener('focusin', onFocus);
       compact?.remove();
+      removeBlogMenu?.();
       shell.classList.remove('is-ready', 'is-hidden', 'has-mobile-navigation'); surface.inert = false; surface.removeAttribute('aria-hidden');
       attached.delete(shell);
     };

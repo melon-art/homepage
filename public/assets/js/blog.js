@@ -40,6 +40,7 @@
   const list = document.getElementById('article-list');
   const empty = document.getElementById('blog-empty');
   const directory = document.getElementById('tag-directory');
+  if (!directory) return;
   const filterStatus = document.getElementById('filter-status');
   let allArticles = [];
   const uniqueTags = article => [...new Set((article.tags || []).filter(tag => typeof tag === 'string' && tag.trim()))];

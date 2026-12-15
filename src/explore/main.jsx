@@ -36,7 +36,13 @@ function Header({navigate}){
           <a className="nav-item home-trigger" href={SitePages.resolve('about')} ref={trigger} lang="en" aria-expanded={open} aria-controls="home-submenu" onKeyDown={event=>{if(event.key==='ArrowDown'||event.key===' '){event.preventDefault();setOpen(true);requestAnimationFrame(()=>menu.current?.querySelector('.home-dropdown a')?.focus())}}}><span className="nav-label">Home</span></a>
           <div className="home-submenu" id="home-submenu" hidden={!open}><div className="home-dropdown"><a href={SitePages.resolve('about')} lang="en">About</a><a href={SitePages.resolve('news')} lang="en">News</a></div></div>
         </div>
-        {SitePages.sections.filter(section=>section.id!=='home').map(section=>{const href=SitePages.resolve(section.primary),current=section.id==='activities';return href?<a className={current?'nav-current':'nav-item'} key={section.id} href={href} data-section-id={section.id} onClick={current?navigate:undefined} aria-current={current?'page':undefined}><span className="nav-label">{section.label}</span></a>:<button className="nav-item" key={section.id} type="button" aria-disabled="true" aria-label={section.label+'，待更新'} onClick={()=>setNotice(section.label+'栏目待更新')}><span className="nav-label">{section.label}</span></button>})}
+        {SitePages.sections.filter(section => section.id !== 'home').map(section => {
+          const href = SitePages.resolve(section.primary);
+          const current = section.id === 'activities';
+          if (!href) return <button className="nav-item" key={section.id} type="button" aria-disabled="true" aria-label={section.label + '，待更新'} onClick={() => setNotice(section.label + '栏目待更新')}><span className="nav-label">{section.label}</span></button>;
+          const link = <a className={current ? 'nav-current' : 'nav-item'} key={section.id} href={href} data-section-id={section.id} onClick={current ? navigate : undefined} aria-current={current ? 'page' : undefined}><span className="nav-label">{section.label}</span></a>;
+          return section.menu ? <div className="home-menu" key={section.id} data-blog-menu>{link}</div> : link;
+        })}
         <a className="settings-link" href="settings.html"><span className="nav-label">设置</span></a>
       </nav>
       <p className="navigation-note" role="status" hidden={!notice}>{notice}</p>
