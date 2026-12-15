@@ -1,4 +1,20 @@
 {
-  "albums": [],
-  "photos": []
+  "albums": [
+    {
+      "id": "a06857e6-e747-43f8-98e5-47d1286d095c",
+      "name": "庭院"
+    }
+  ],
+  "photos": [
+    {
+      "id": "eb1b696e-6185-4e22-8a25-3f702185b120",
+      "albumId": "a06857e6-e747-43f8-98e5-47d1286d095c",
+      "width": 1024,
+      "height": 1024,
+      "image": {
+        "name": "86c43c67-06ae-45f3-ac7b-2615a7799ef3.png",
+        "path": "assets/gallery-published/a4a7f0a10ccf36bde0ecb91adcdb3804cc7124eefeeae141407a6a683f1a5236.png"
+      }
+    }
+  ]
 }
