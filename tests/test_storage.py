@@ -13,6 +13,7 @@ import urllib.request
 import zipfile
 from http.server import ThreadingHTTPServer
 
+from server.export_public import export_gallery
 from server.server import Store, Handler, Problem, atomic_json
 
 PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jCZYAAAAASUVORK5CYII='
@@ -191,6 +192,39 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(self.store.state()['profile']['name'], 'recovered')
         self.assertFalse(self.store.journal.exists())
 
+    def test_gallery_import_privacy_revision_and_export(self):
+        self.initialize()
+
+        def save(action, expected, **value):
+            return self.store.mutate('blog-gallery', dict(action=action, expected=expected, value=value))['blogGallery']
+
+        private = save('import-album', 0, id='private', name='Private album')
+        self.assertFalse(private['albums'][0]['public'])
+        photo = dict(id='legacy-photo', albumId='private', width=1, height=1,
+                     image=dict(name='old.png', data=PNG))
+        imported = save('import-photo', 1, **photo)
+        self.assertEqual(save('import-photo', 2, **photo), imported)
+        self.assertNotIn('blogGallery', self.store.state())
+        image_url = imported['photos'][0]['image']['path']
+        with self.assertRaises(Problem):
+            self.store.asset_path(image_url)
+        with zipfile.ZipFile(io.BytesIO(self.store.export())) as output:
+            self.assertIn(image_url.replace('api/gallery-assets/', '.local/gallery-uploads/'), output.namelist())
+        self.assertEqual(export_gallery(self.root), dict(albums=[], photos=[]))
+        with self.assertRaises(Problem) as conflict:
+            save('visibility', 1, id='private', public=True)
+        self.assertEqual(conflict.exception.status, 409)
+        save('visibility', 2, id='private', public=True)
+        snapshot = export_gallery(self.root)
+        self.assertEqual(snapshot['albums'], [dict(id='private', name='Private album')])
+        image = self.root / 'public' / snapshot['photos'][0]['image']['path']
+        self.assertEqual(image.read_bytes(), self.store.asset_path(image_url, gallery=True).read_bytes())
+        save('delete-album', 3, id='private')
+        self.assertEqual(save('import-album', 4, id='private', name='Private album')['albums'], [])
+        self.assertEqual(self.store.state(True)['blogGallery']['photos'][0]['albumId'], 'unfiled')
+        self.assertEqual(export_gallery(self.root), dict(albums=[], photos=[]))
+        self.assertFalse(image.exists())
+
     def test_http_rejects_cross_origin_remote_write_and_private_files(self):
         self.initialize()
         (self.root / 'public').mkdir()
@@ -202,6 +236,7 @@ class StorageTests(unittest.TestCase):
         (self.root / 'internal.js').write_text('not a public resource')
         image = self.store.asset(dict(name='photo.png', data=PNG), 'image')
         private_image = self.store.asset(dict(name='draft.png', data=PNG), 'image', private=True)
+        gallery_image = self.store.asset(dict(name='gallery.png', data=PNG), 'gallery')
         (self.root / '.local/secret.txt').write_text('private')
         http = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         http.store, http.token = self.store, 'test-token'
@@ -238,6 +273,13 @@ class StorageTests(unittest.TestCase):
             result = json.load(urllib.request.urlopen(remote))
             self.assertFalse(result['canEdit'])
             self.assertIsNone(result['token'])
+            with urllib.request.urlopen(base + '/' + gallery_image['path']) as response:
+                self.assertEqual(response.headers['Content-Type'], 'image/png')
+            private_request = urllib.request.Request(base + '/' + gallery_image['path'],
+                                                     headers={'Host': '192.168.1.2:' + str(http.server_port)})
+            with self.assertRaises(urllib.error.HTTPError) as error:
+                urllib.request.urlopen(private_request)
+            self.assertEqual(error.exception.code, 403)
         finally:
             http.shutdown()
             http.server_close()

@@ -10,6 +10,12 @@
 
 FILE-001，2026-11-04。只在电脑本地保存，不执行Git提交或上传GitHub。首次迁移必须从原浏览器、原来源地址读取旧内容；测试使用隔离样例，不会代替迁移真实资料。
 
+## 画廊发布
+
+在原浏览器打开本机 `http://127.0.0.1:8765/blog-gallery.html`。已有照片可点「导入旧相册」，从原浏览器复制到项目。数据存入 `data/site.json` 的 `blogGallery`，原图保存在 `.local/gallery-uploads/`，并随完整 ZIP 备份。导入相册和新建相册默认私有。
+
+进入相册点「设为公开」，再执行 `python server/export_public.py --gallery-only`。它仅更新 `public/data/gallery.published.json` 和 `public/assets/gallery-published/`，现有首页、文章和资料快照独立。核对选中的相册和图片后，提交公开文件到 GitHub 并部署到阿里云 ECS。撤下相册也需重新导出和部署。已发布照片可能仍在 Git 历史或访客缓存中。
+
 ## 日常使用
 
 双击项目根目录start-local.cmd，或运行 `python server/server.py --port 8765`。电脑编辑使用 `http://127.0.0.1:8765/`；保持服务运行。电脑需要Python 3.9+，不需要第三方包。普通静态预览服务不能写入文件，file://不再支持编辑。只看空白界面可运行 `python -m http.server 8770 --bind 127.0.0.1 --directory public`；它读取 public/data 中的模板，不会自动包含外侧的真实资料／附件。日常查看和编辑真实内容请使用文件服务，不要把普通静态服务开在项目根目录。

@@ -148,14 +148,17 @@ class Store:
             raise Problem('文件保存失败，原数据未更改；当前输入仍保留。', 500)
         self.journal.unlink(missing_ok=True)
 
-    def asset_path(self, url):
+    def asset_path(self, url, gallery=False):
         if not isinstance(url, str):
             raise Problem('附件路径无效。')
-        match = re.fullmatch(r'(assets/uploads|api/draft-assets)/([a-f0-9]{64}\.(?:png|jpg|webp|pdf|bin))', url)
-        if not match:
+        folders = {'assets/uploads': 'assets/uploads', 'api/draft-assets': '.local/uploads'}
+        if gallery:
+            folders = {'api/gallery-assets': '.local/gallery-uploads'}
+        prefix, _, filename = url.rpartition('/')
+        if prefix not in folders or not re.fullmatch(r'[a-f0-9]{64}\.(?:png|jpg|webp|pdf|bin)', filename):
             raise Problem('附件路径无效。')
-        folder = self.root / ('assets/uploads' if match[1] == 'assets/uploads' else '.local/uploads')
-        path = folder / match[2]
+        folder = self.root / folders[prefix]
+        path = folder / filename
         if not path.resolve().is_relative_to(folder.resolve()) or path.is_symlink():
             raise Problem('附件路径无效。')
         return path
@@ -166,7 +169,7 @@ class Store:
         if not isinstance(value, dict):
             raise Problem('附件格式无效。')
         name = re.sub(r'[\x00-\x1f/\\<>:"|?*]', '', text(value.get('name'), 200, '附件名')) or 'attachment'
-        limit = {'photo': 1, 'cv': 2, 'image': 5, 'file': 10}[kind] * 1024 * 1024
+        limit = {'photo': 1, 'cv': 2, 'image': 5, 'file': 10, 'gallery': 10}[kind] * 1024 * 1024
         mime = value.get('type', '')
         if isinstance(value.get('data'), str):
             match = re.fullmatch(r'data:([^;,]+);base64,([A-Za-z0-9+/]*={0,2})', value['data'])
@@ -177,7 +180,7 @@ class Store:
                 content = base64.b64decode(match[2], validate=True)
             except ValueError as error:
                 raise Problem('附件编码无效。') from error
-        elif 'path' in value:
+        elif 'path' in value and kind != 'gallery':
             try:
                 content = self.asset_path(value['path']).read_bytes()
             except OSError as error:
@@ -186,7 +189,7 @@ class Store:
             raise Problem('附件缺少内容。')
         if not content or len(content) > limit:
             raise Problem('附件为空或大小超限。')
-        if kind in ('photo', 'image'):
+        if kind in ('photo', 'image', 'gallery'):
             valid = ((mime == 'image/png' and content.startswith(b'\x89PNG\r\n\x1a\n')) or
                      (mime == 'image/jpeg' and content.startswith(b'\xff\xd8\xff')) or
                      (mime == 'image/webp' and content.startswith(b'RIFF') and content[8:12] == b'WEBP'))
@@ -200,8 +203,12 @@ class Store:
         else:
             mime, extension = 'application/octet-stream', '.bin'
         filename = hashlib.sha256(content).hexdigest() + extension
-        url = ('api/draft-assets/' if private else 'assets/uploads/') + filename
-        path = self.asset_path(url)
+        if kind == 'gallery':
+            prefix = 'api/gallery-assets'
+        else:
+            prefix = 'api/draft-assets' if private else 'assets/uploads'
+        url = f'{prefix}/{filename}'
+        path = self.asset_path(url, gallery=kind == 'gallery')
         path.parent.mkdir(parents=True, exist_ok=True)
         if not path.exists():
             fd, temporary = tempfile.mkstemp(prefix='.upload-', dir=path.parent)
@@ -301,7 +308,67 @@ class Store:
             if editor:
                 result['updates'] += drafts['updates']
                 result['blogArticles'] += drafts['blogArticles']
+            else:
+                result.pop('blogGallery', None)
             return result
+
+    def save_gallery(self, site, payload):
+        gallery = site.setdefault('blogGallery', {'revision': 0, 'albums': [], 'photos': [], 'imported': []})
+        if payload.get('expected') != gallery['revision']:
+            raise Problem('画廊已在另一个页面修改，请刷新后重试。', 409)
+        action = payload.get('action')
+        value = payload.get('value')
+        if not isinstance(value, dict):
+            raise Problem('画廊记录格式无效。')
+        identifier = value.get('id')
+        if not isinstance(identifier, str) or not re.fullmatch(r'[a-z0-9-]{1,64}', identifier):
+            raise Problem('画廊记录编号无效。')
+        albums, photos = gallery['albums'], gallery['photos']
+        album = next((item for item in albums if item['id'] == identifier), None)
+        photo = next((item for item in photos if item['id'] == identifier), None)
+        legacy = action in ('import-album', 'import-photo')
+        import_key = f'{action}:{identifier}'
+        if legacy and import_key in gallery['imported']:
+            return False
+        if action in ('create-album', 'import-album'):
+            name = text(value.get('name'), 24, '相册名称')
+            if not name or identifier == 'unfiled' or album or any(item['name'].casefold() == name.casefold() for item in albums):
+                raise Problem('请输入不重复的相册名称，最多24字。', 409)
+            albums.append(dict(id=identifier, name=name, public=False))
+        elif action == 'visibility' and album and type(value.get('public')) is bool:
+            album['public'] = value['public']
+        elif action == 'delete-album' and album:
+            albums.remove(album)
+            for item in photos:
+                if item['albumId'] == identifier:
+                    item['albumId'] = 'unfiled'
+        elif action in ('add-photo', 'import-photo', 'move-photo'):
+            destination = value.get('albumId')
+            target = next((item for item in albums if item['id'] == destination), None)
+            if destination != 'unfiled' and not target:
+                raise Problem('目标相册不存在，请刷新后重试。', 409)
+            if action == 'import-photo' and target and target['public']:
+                raise Problem('请先将目标相册改为私有，再继续导入旧照片。', 409)
+            if action == 'move-photo' and photo:
+                photo['albumId'] = destination
+            elif action != 'move-photo' and not photo:
+                dimensions = [value.get(key) for key in ('width', 'height')]
+                if any(type(size) is not int or not 0 < size <= 100000 for size in dimensions):
+                    raise Problem('图片尺寸无效。')
+                image = self.asset(value.get('image'), 'gallery')
+                if not image:
+                    raise Problem('照片缺少图片。')
+                photos.append(dict(id=identifier, albumId=destination, width=dimensions[0], height=dimensions[1], image=image))
+            else:
+                raise Problem('照片记录已变化，请刷新后重试。', 409)
+        elif action == 'delete-photo' and photo:
+            photos.remove(photo)
+        else:
+            raise Problem('画廊操作无效或记录已不存在。', 409)
+        if legacy:
+            gallery['imported'].append(import_key)
+        gallery['revision'] += 1
+        return True
 
     def save_blog_article(self, site, drafts, payload):
         value = payload.get('value')
@@ -402,6 +469,9 @@ class Store:
                         'avatar': self.blog_picture(value['avatar']),
                         'background': self.blog_picture(value['background']),
                     }
+                elif action == 'blog-gallery':
+                    if not self.save_gallery(site, payload):
+                        return self.state(True)
                 elif action == 'blog-articles':
                     saved_article = self.save_blog_article(site, drafts, payload)
                 elif action in ('news', 'updates', 'explore'):
@@ -456,6 +526,12 @@ class Store:
                             assets.add(asset['path'])
                             path = self.asset_path(asset['path'])
                             output.write(path, path.relative_to(self.root).as_posix())
+                for photo in site.get('blogGallery', {}).get('photos', []):
+                    url = photo['image']['path']
+                    if url not in assets:
+                        assets.add(url)
+                        path = self.asset_path(url, gallery=True)
+                        output.write(path, path.relative_to(self.root).as_posix())
             return archive.getvalue()
 
 
@@ -499,7 +575,7 @@ class Handler(SimpleHTTPRequestHandler):
             if route == '/api/state':
                 editor = self.is_editor()
                 state = self.server.store.state(editor)
-                self.json(dict(state, canEdit=editor, token=self.server.token if editor else None))
+                self.json(dict(state, canEdit=editor, canEditGallery=editor, token=self.server.token if editor else None))
                 return
             if route == '/api/export':
                 if not self.is_editor() or self.headers.get('X-Homepage-Token') != self.server.token:
@@ -514,6 +590,16 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             if route == '/data/site.example.json':
                 self.json(json.loads((self.server.store.root / 'public/data/site.example.json').read_text(encoding='utf-8')))
+                return
+            if route.startswith('/api/gallery-assets/'):
+                if not self.is_editor():
+                    raise Problem('画廊原图只允许电脑本机读取。', 403)
+                path = self.server.store.asset_path(route[1:], gallery=True)
+                self.send_bytes(path.read_bytes(), mimetypes.guess_type(path.name)[0])
+                return
+            if route == '/data/gallery.published.json':
+                path = self.server.store.root / 'public/data/gallery.published.json'
+                self.send_bytes(path.read_bytes(), 'application/json; charset=utf-8')
                 return
             if route.startswith('/api/draft-assets/'):
                 if not self.is_editor():
@@ -572,10 +658,10 @@ class Handler(SimpleHTTPRequestHandler):
             if not isinstance(payload, dict):
                 raise Problem('请求格式无效。')
             route = urlsplit(self.path).path
-            if not re.fullmatch(r'/api/(profile|news|updates|explore|blog-appearance|blog-articles|migrate|initialize)', route):
+            if not re.fullmatch(r'/api/(profile|news|updates|explore|blog-appearance|blog-articles|blog-gallery|migrate|initialize)', route):
                 raise Problem('接口不存在。', 404)
             state = self.server.store.mutate(route.rsplit('/', 1)[-1], payload)
-            self.json(dict(state, canEdit=True, token=self.server.token))
+            self.json(dict(state, canEdit=True, canEditGallery=True, token=self.server.token))
         except Problem as error:
             self.json({'error': str(error)}, error.status)
         except (ValueError, TypeError, KeyError, OverflowError):

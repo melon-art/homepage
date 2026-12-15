@@ -157,6 +157,15 @@
       const current = await mutate('blog-appearance', { value: { nickname: value.nickname, avatar, background }, expected });
       return current.blogAppearance;
     },
+    get canEditGallery() { return mode === 'file' && state.canEditGallery === true; },
+    async blogGallery() {
+      const current = await refresh();
+      return current.blogGallery || { revision: 0, albums: [], photos: [], imported: [] };
+    },
+    async saveBlogGallery(action, value, expected) {
+      const entry = value.image ? { ...value, image: await wireAsset(value.image) } : value;
+      return (await mutate('blog-gallery', { action, value: entry, expected })).blogGallery;
+    },
     async blogArticles() {
       return (await refresh()).blogArticles || [];
     },

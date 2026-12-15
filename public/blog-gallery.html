@@ -4,7 +4,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=melon-1">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=melon-1">
 <link rel="stylesheet" href="assets/css/typography.css?v=84fce611a0a4"><link rel="stylesheet" href="assets/css/blog.css?v=56d931f0b7e2"><link rel="stylesheet" href="assets/css/navigation.css?v=bd84f28f1329">
-<script src="assets/js/site-pages.js?v=51f133305a47" defer></script><script src="assets/js/navigation.js?v=69705660774b" defer></script><script src="assets/js/blog.js?v=05d90429005a" defer></script><script src="assets/js/blog-crop.js?v=f3e60a69fd02" defer></script><script src="assets/js/blog-profile.js?v=1eddbbc4da5e" defer></script><link rel="stylesheet" href="assets/css/blog-gallery.css?v=22a0cf68daba" /><script src="assets/js/blog-gallery.js?v=e22cc5073663" defer></script></head>
+<script src="assets/js/site-pages.js?v=51f133305a47" defer></script><script src="assets/js/navigation.js?v=69705660774b" defer></script><script src="assets/js/blog.js?v=05d90429005a" defer></script><script src="assets/js/blog-crop.js?v=f3e60a69fd02" defer></script><script src="assets/js/blog-profile.js?v=1eddbbc4da5e" defer></script><link rel="stylesheet" href="assets/css/blog-gallery.css?v=22a0cf68daba" /><script src="assets/js/file-store.js?v=158200750c85" defer></script><script src="assets/js/blog-gallery.js?v=d883c4915ef8" defer></script></head>
 <body><div class="page"><div class="navigation-shell" data-site-navigation><div class="navigation-surface"><header class="site-header">
       <a class="wordmark" href="index.html" data-profile-field="englishName" aria-label="Your Name，英文名待提供">Your Name</a>
       <div class="navigation-wrap">
@@ -53,13 +53,16 @@
 <button class="gallery-add" id="gallery-add" hidden type="button" aria-describedby="gallery-upload-help" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>添加照片</span></button>
 <button class="gallery-add" id="album-new" hidden type="button" aria-expanded="false" aria-controls="album-create" disabled>新建相册</button>
 <button class="album-new" id="gallery-edit" type="button" aria-pressed="false" aria-controls="gallery-grid" hidden>编辑</button>
+<button class="album-new" id="gallery-import-legacy" type="button" hidden>导入旧相册</button>
+<button class="album-new" id="album-visibility" type="button" aria-pressed="false" aria-describedby="album-visibility-help" hidden>设为公开</button>
 <input id="gallery-files" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
 </div>
 <form class="album-create" id="album-create" hidden>
 <label for="album-name">相册名称</label><input id="album-name" name="albumName" maxlength="24" required placeholder="例如：旅行、日常"><button class="gallery-add" type="submit">创建相册</button><button class="album-new" id="album-cancel" type="button">取消</button>
 <p id="album-create-error" role="alert" hidden></p>
 </form>
-<p class="gallery-storage-help" id="gallery-upload-help" hidden>可多选 JPG／PNG／WebP，每张 ≤10 MB；照片与相册仅保存在当前浏览器。</p>
+<p class="gallery-storage-help" id="album-visibility-help" hidden></p>
+<p class="gallery-storage-help" id="gallery-upload-help" hidden>可多选 JPG／PNG／WebP，每张 ≤10 MB；照片保存到本机项目。</p>
 <p class="gallery-upload-status" id="gallery-upload-status" role="status" aria-live="polite">正在读取已添加的照片…</p>
 <button class="gallery-retry" id="gallery-retry" type="button" hidden>重试添加</button>
 <div class="gallery-grid" id="gallery-grid" aria-label="相册与照片"></div>

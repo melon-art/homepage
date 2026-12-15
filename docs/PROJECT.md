@@ -4,7 +4,7 @@
 
 ## 定位与当前阶段
 
-这是个人学术主页，面向希望了解站点主人基本情况、研究兴趣、课程与个人活动的访问者。当前阶段为**静态首页草稿，基础界面与交互已实现，真实内容尚未补齐；已通过 GitHub Pages 发布，域名为 https://melatius.love/；最新工作区同步见 DEPLOY-002**。
+这是个人学术主页，面向希望了解站点主人基本情况、研究兴趣、课程与个人活动的访问者。当前阶段为**静态首页草稿，基础界面与交互已实现，真实内容尚未补齐；已通过阿里云 ECS 发布，域名为 https://melatius.love/；画廊发布见 DEPLOY-003**。
 
 首页包含个人资料栏、About、News 和 Updates；顶部栏目顺序为 Home、研究方向、课程作业、个人博客、获奖、探索广场，其后保留设置入口。个人博客目录、阅读页、画廊与探索广场门户、美食地图首期已接入。研究方向、课程作业和获奖仍待建立；餐馆推荐与另两个探索子板块内容待补齐。个人博客／探索广场沿用 hobbies／activities 内部 ID，保留已有 Updates 草稿关联。提供电脑本机使用的文件编辑服务，尚无账号系统或公网管理后台。页面语言当前为中文资料与少量英文栏目名，最终语言待确认。
 
@@ -20,7 +20,7 @@
 | --- | --- |
 | 页面 | `public/explore-manage.html` 设置内探索广场管理、`public/explore-edit.html` 卡牌编辑；`public/index.html` 首页、`public/settings.html` 设置页、`public/news-edit.html` 独立 News 新增／编辑页、`public/news.html` 全部新闻页、`public/updates-edit.html` 更新编辑页、`public/updates-manage.html` 更新管理页，原生 HTML |
 | 个人博客 | `public/blog.html` 和 `public/blog-article.html` 共用资料及标签侧栏。博客昵称、头像及背景在设置的「博客」中单独编辑，裁切位置与缩放随各图片保存，存入 `data/site.json` 的 `blogAppearance` 并纳入完整备份。设置侧栏「博客」下设个人信息与文章编辑。文章展示内容在 `data/site.json` 的 `blogArticles`，草稿与草稿封面在 `.local`，均纳入完整备份。已展示文章的评论和一级回复按文章 ID 保存在当前浏览器，演示使用独立记录。导航已开通，Updates 可链接文章目录。 |
-| 博客画廊 | `public/blog-gallery.html` 沿用博客资料侧栏，侧栏下方按实际相册名称列出浏览入口。统一瀑布流每册预览最多八张，可进入完整相册及浏览大图。本机在总览新建相册，进入相册后批量添加照片，并可在大图中移动照片。编辑模式在总览删除相册，在册内删除照片，删除相册时将册内照片移到「未分组」。画廊复用 Demo 的同源 IndexedDB，未加入项目文件存储、完整 ZIP 备份或 Updates 跳转目标。 |
+| 博客画廊 | `public/blog-gallery.html` 沿用博客资料侧栏，侧栏下方按实际相册名称列出浏览入口。统一瀑布流每册预览最多八张，可进入完整相册及浏览大图。本机在总览新建相册，进入相册后批量添加照片，并可在大图中移动照片。编辑模式在总览删除相册，在册内删除照片，删除相册时将册内照片移到「未分组」。正式画廊存入本机项目，完整 ZIP 包含照片；旧浏览器相册可显式导入。相册默认私有，单独导出所选公开相册；公网画廊只读。 |
 | 样式 | 页面内嵌 CSS 与共享 news.css、首页与编辑预览共享 updates.css、更新编辑／管理共享 updates-editor.css、自定义属性、Grid／Flex 和媒体查询 |
 | 顶部导航 | 主页、博客三页及探索六个入口共用 navigation.css／navigation.js。桌面沿用磨砂顶栏、下滑隐藏与上滑显示。820px 及以下显示菜单与主页图标，手指上滑时隐藏、下滑时显示；站内栏目从左侧滑出。探索由 build.mjs 生成版本化引用 |
 | 交互 | 首页保留原内联交互；共享 `public/assets/js/profile.js` 管理资料、联系信息及本地附件的读取、保存和同步；`public/assets/js/about.js` 处理 About 格式编辑、安全渲染与首页收起／展开 |
@@ -29,7 +29,7 @@
 | 构建和依赖 | 首页／编辑页无需构建；探索模块独立使用src/explore/package.json（React19.2.0、Framer Motion12.23.24、esbuild0.25.12），构建产物已保存，浏览时无需安装依赖 |
 | 服务端 | Python 标准库 `server/server.py` 提供文件读写 API 和静态页面；仅电脑回环地址可写，局域网手机只读；无数据库、登录或 GitHub 上传 |
 | 版本管理 | Git，分支 `main`，已配置 GitHub 远程 `melon-art/homepage` |
-| 部署 | GitHub Pages 工作流 .github/workflows/pages.yml 发布 public/，域名 https://melatius.love/；本机编辑后用 server/export_public.py 生成公开快照，再提交推送，详见 STORAGE |
+| 部署 | 域名 https://melatius.love/ 由阿里云 ECS 的 Nginx 提供服务，站点根目录为仓库的 public/。代码推送后由 ECS 快进到已核对的提交。公开内容更新通过 server/export_public.py 生成公开快照后单独发布，详见 STORAGE。GitHub Pages 工作流仍存在。 |
 
 双击根目录 `start-local.cmd`，或在仓库根目录运行（网页文件现位于 public/，网址不变）：
 

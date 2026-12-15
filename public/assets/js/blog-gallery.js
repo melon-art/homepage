@@ -1,4 +1,4 @@
-/* Blog gallery uses the existing browser database so local photos remain available. */
+/* Gallery editing uses project files; visitors read the deployed gallery snapshot. */
 (() => {
   'use strict';
   const photos = [];
@@ -25,6 +25,9 @@
   const uploadStatus = document.getElementById('gallery-upload-status');
   const retry = document.getElementById('gallery-retry');
   const edit = document.getElementById('gallery-edit');
+  const visibility = document.getElementById('album-visibility');
+  const visibilityHelp = document.getElementById('album-visibility-help');
+  const importLegacy = document.getElementById('gallery-import-legacy');
   const uploadHelp = document.getElementById('gallery-upload-help');
   const heading = document.getElementById('gallery-title');
   const newAlbum = document.getElementById('album-new');
@@ -35,7 +38,7 @@
   const photoAlbum = document.getElementById('lightbox-album');
   const lightboxError = document.getElementById('lightbox-error');
   const localOnly = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
-  let database, returnFocus, activePhoto;
+  let gallery, writable = false, returnFocus, activePhoto;
   let lightboxPhotos = [], selected = 0, pendingFiles = [], pendingAlbum = '';
   let activeAlbum = new URLSearchParams(location.search).get('album') || '';
   let busy = true;
@@ -54,24 +57,27 @@
     uploadStatus.classList.toggle('is-error', error);
     uploadStatus.hidden = !message;
   }
-  function transaction(storeName, mode, action) {
-    return new Promise((resolve, reject) => {
-      const tx = database.transaction(storeName, mode);
-      let result;
-      tx.oncomplete = () => resolve(result);
-      tx.onabort = () => reject(tx.error || new Error('存储事务中断'));
-      tx.onerror = () => {};
-      const request = action(tx.objectStore(storeName));
-      if (request) request.onsuccess = () => { result = request.result; };
-    });
-  }
   function setBusy(value) {
     busy = value;
-    add.disabled = value || !database;
-    newAlbum.disabled = value || !database;
-    edit.disabled = value || !database;
-    retry.disabled = value || !database;
+    for (const control of [add, newAlbum, edit, retry, visibility, importLegacy]) control.disabled = value || !writable;
     grid.setAttribute('aria-busy', String(value));
+  }
+  function loadGallery(value) {
+    gallery = value;
+    albums.splice(1, albums.length - 1, ...value.albums);
+    const prefix = writable ? 'api/gallery-assets/' : 'assets/gallery-published/';
+    photos.length = 0;
+    for (const record of value.photos) {
+      const { image } = record;
+      if (!image?.path?.startsWith(prefix) || !/^[a-f0-9]{64}[.](png|jpg|webp)$/.test(image.path.slice(prefix.length))) continue;
+      const photo = [record.id, image.name, record.width, record.height, record.albumId];
+      photo.url = image.path;
+      photo.local = writable;
+      photos.push(photo);
+    }
+  }
+  async function save(action, value) {
+    loadGallery(await SiteStorage.saveBlogGallery(action, value, gallery.revision));
   }
   function refreshOptions(select, selectedId) {
     select.replaceChildren(...albums.map(album => {
@@ -80,14 +86,6 @@
       option.selected = album.id === selectedId;
       return option;
     }));
-  }
-  function addSavedPhoto(record) {
-    const id = findAlbum(record.albumId) ? record.albumId : 'unfiled';
-    const photo = [record.id, record.name, record.width, record.height, id];
-    photo.url = URL.createObjectURL(record.file);
-    photo.local = true;
-    photo.record = record;
-    photos.push(photo);
   }
   function fitGrid() {
     if (!grid.clientWidth) return;
@@ -189,7 +187,14 @@
     heading.textContent = overview ? '画廊' : album?.name || '相册暂不可用';
     document.title = `${heading.textContent} · 个人博客`;
     albumBack.hidden = overview;
-    const writable = localOnly && loaded;
+    importLegacy.hidden = !writable || !overview;
+    visibility.hidden = !writable || !album || album.id === 'unfiled';
+    visibility.setAttribute('aria-pressed', String(Boolean(album?.public)));
+    visibility.textContent = album?.public ? '改为私有' : '设为公开';
+    visibilityHelp.hidden = visibility.hidden;
+    visibilityHelp.textContent = album?.public
+      ? '已选为公开。下次发布画廊时同步这本相册及册内照片。'
+      : '当前为私有。设为公开后，下次发布画廊时会同步整本相册。';
     newAlbum.hidden = !writable || !overview;
     add.hidden = !writable || !album;
     uploadHelp.hidden = add.hidden;
@@ -202,7 +207,7 @@
     const context = document.getElementById('gallery-context');
     const count = document.getElementById('gallery-count');
     context.hidden = overview || Boolean(album);
-    context.textContent = context.hidden ? '' : '当前浏览器没有这本相册。';
+    context.textContent = context.hidden ? '' : '这本相册目前无法查看。';
     count.hidden = !album;
     count.textContent = album ? `${collection.length} 张照片` : '';
     count.parentElement.hidden = overview;
@@ -277,31 +282,91 @@
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); step(event.key === 'ArrowLeft' ? -1 : 1); }
   });
   async function initializePhotos() {
-    if (!localOnly) { loaded = true; report(''); renderGallery(); return; }
-    document.querySelector('.gallery-upload').hidden = false;
     try {
-      database = await new Promise((resolve, reject) => {
-        const request = indexedDB.open('blog-gallery-demo-photos-v1', 2);
-        request.onupgradeneeded = () => {
-          if (!request.result.objectStoreNames.contains('photos')) request.result.createObjectStore('photos', { keyPath: 'id' });
-          if (!request.result.objectStoreNames.contains('albums')) request.result.createObjectStore('albums', { keyPath: 'id' });
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-        request.onblocked = () => { report('请关闭其他旧版画廊页面，升级后会自动读取原有照片。', true); };
-      });
-      database.onversionchange = () => { database.close(); setBusy(true); report('照片存储已更新，请刷新页面。', true); };
-      const savedAlbums = await transaction('albums', 'readonly', store => store.getAll());
-      savedAlbums.sort((a, b) => a.createdAt - b.createdAt).forEach(album => { if (!findAlbum(album.id)) albums.push(album); });
-      const saved = await transaction('photos', 'readonly', store => store.getAll());
-      // The demo's predefined album names were never stored. Recover them only for real photos.
-      albums.push(...previousGroups.filter(group => saved.some(photo => photo.albumId === group.id)));
-      saved.sort((a, b) => a.createdAt - b.createdAt).forEach(addSavedPhoto);
+      let value;
+      if (localOnly) {
+        await SiteStorage.ready;
+        writable = SiteStorage.canEditGallery && SiteStorage.initialized;
+        if (writable) value = await SiteStorage.blogGallery();
+      }
+      if (!value) {
+        const response = await fetch('data/gallery.published.json', { cache: 'no-cache' });
+        if (response.status === 404) value = { albums: [], photos: [] };
+        else if (response.ok) value = await response.json();
+        else throw new Error('无法读取画廊，请刷新后重试。');
+      }
+      loadGallery(value);
       loaded = true;
-      renderGallery(); report(''); setBusy(false);
-    } catch (_) { report('无法读取画廊照片存储，请允许浏览器存储后刷新重试。已有照片未被修改。', true); }
+      document.querySelector('.gallery-upload').hidden = !writable;
+      renderGallery();
+      report(localOnly && !writable ? '请启动新版文件服务，并在设置页完成本机资料初始化。' : '');
+    } catch (error) {
+      report(error.message || '无法读取画廊，请刷新后重试。', true);
+    } finally { setBusy(false); }
   }
-  async function preparePhoto(file, albumId) {
+  function readLegacyGallery() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open('blog-gallery-demo-photos-v1');
+      let absent = false;
+      request.onupgradeneeded = () => { absent = true; request.transaction.abort(); };
+      request.onerror = () => absent ? resolve({ albums: [], photos: [] }) : reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const stores = ['photos', 'albums'].filter(name => db.objectStoreNames.contains(name));
+        if (!stores.length) { db.close(); resolve({ albums: [], photos: [] }); return; }
+        const tx = db.transaction(stores, 'readonly');
+        const storedPhotos = stores.includes('photos') ? tx.objectStore('photos').getAll() : null;
+        const storedAlbums = stores.includes('albums') ? tx.objectStore('albums').getAll() : null;
+        tx.oncomplete = () => { db.close(); resolve({ albums: storedAlbums?.result || [], photos: storedPhotos?.result || [] }); };
+        tx.onabort = () => { db.close(); reject(tx.error); };
+      };
+    });
+  }
+  importLegacy.addEventListener('click', async () => {
+    if (busy || !writable || !confirm('将当前浏览器的旧照片和相册复制到本机项目？导入的相册默认私有。')) return;
+    setBusy(true);
+    let count = 0;
+    try {
+      const old = await readLegacyGallery();
+      const legacyAlbums = new Map(old.albums.filter(album => album.id !== 'unfiled').map(album => [album.id, album]));
+      for (const group of previousGroups) {
+        if (!legacyAlbums.has(group.id) && old.photos.some(photo => photo.albumId === group.id)) legacyAlbums.set(group.id, group);
+      }
+      for (const album of legacyAlbums.values()) {
+        if (gallery.imported.includes('import-album:' + album.id)) continue;
+        const stem = [...album.name].slice(0, 24).join('');
+        let name = stem;
+        for (let number = 2; albums.some(item => item.name.toLowerCase() === name.toLowerCase()); number++) {
+          const suffix = '·' + number;
+          name = [...stem].slice(0, 24 - suffix.length).join('') + suffix;
+        }
+        await save('import-album', { id: album.id, name });
+        count++;
+      }
+      for (const photo of old.photos.sort((a, b) => a.createdAt - b.createdAt)) {
+        if (gallery.imported.includes('import-photo:' + photo.id)) continue;
+        const record = await preparePhoto(photo.file, findAlbum(photo.albumId) ? photo.albumId : 'unfiled', photo.name);
+        report('正在导入旧照片…');
+        await save('import-photo', { ...record, id: photo.id });
+        count++;
+      }
+      report(count ? '已导入到本机项目。新导入的相册为私有，原浏览器数据仍保留。' : '没有可新增的旧相册或照片。');
+    } catch (error) {
+      report((error.message || '无法读取旧相册。') + ' 已保存的记录仍保留，可重新打开画廊后继续导入。', true);
+    } finally { renderGallery(); setBusy(false); }
+  });
+  visibility.addEventListener('click', async () => {
+    const album = findAlbum(activeAlbum);
+    if (busy || !writable || !album || album.id === 'unfiled') return;
+    setBusy(true);
+    try {
+      await save('visibility', { id: album.id, public: !album.public });
+      renderGallery();
+      report('已保存公开状态，发布站点画廊后生效。');
+    } catch (error) { report(error.message, true); }
+    finally { setBusy(false); }
+  });
+  async function preparePhoto(file, albumId, name = file.name) {
     if (!file.size || file.size > 10 * 1024 * 1024) throw new Error('每张照片须大于0且不超过10 MB');
     const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
     const isJpeg = bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
@@ -312,31 +377,37 @@
     try {
       const image = new Image(); image.src = url;
       try { await image.decode(); } catch (_) { throw new Error('图片无法读取，请重新选择有效图片'); }
-      return { id: crypto.randomUUID(), name: file.name, file, width: image.naturalWidth, height: image.naturalHeight, createdAt: Date.now(), albumId };
+      const type = isJpeg ? 'image/jpeg' : isPng ? 'image/png' : 'image/webp';
+      return { id: crypto.randomUUID(), image: { name, blob: new Blob([file], { type }) },
+        width: image.naturalWidth, height: image.naturalHeight, albumId };
     } finally { URL.revokeObjectURL(url); }
   }
   async function importPhotos(files, albumId) {
-    if (!files.length || busy || !database || albumId !== activeAlbum || !findAlbum(albumId)) return;
+    if (!files.length || busy || !writable || albumId !== activeAlbum || !findAlbum(albumId)) return;
     setBusy(true); retry.hidden = true;
-    const valid = [], errors = [];
+    pendingFiles = [...files]; pendingAlbum = albumId;
+    const errors = [];
+    let added = 0;
     try {
-      for (let index = 0; index < files.length; index++) {
-        report(`正在检查照片 ${index + 1} / ${files.length}…`);
-        try { valid.push(await preparePhoto(files[index], albumId)); }
-        catch (error) { errors.push(`${files[index].name}：${error.message || '图片无法读取'}`); }
+      while (pendingFiles.length) {
+        const file = pendingFiles[0];
+        let record;
+        try { record = await preparePhoto(file, albumId); }
+        catch (error) {
+          errors.push(file.name + '：' + error.message);
+          pendingFiles.shift();
+          continue;
+        }
+        report('正在保存照片…');
+        await save('add-photo', record);
+        pendingFiles.shift();
+        added++;
       }
-      if (valid.length) {
-        report(`正在保存 ${valid.length} 张照片…`);
-        await transaction('photos', 'readwrite', store => { valid.forEach(record => store.add(record)); });
-        valid.forEach(addSavedPhoto);
-      }
-      pendingFiles = []; pendingAlbum = ''; fileInput.value = '';
-      renderGallery();
-      report([valid.length ? `已添加 ${valid.length} 张照片到「${findAlbum(albumId).name}」，刷新后仍可查看。` : '未添加照片。', ...errors].join('\n'), errors.length > 0);
-    } catch (_) {
-      pendingFiles = files; pendingAlbum = albumId; retry.hidden = activeAlbum !== albumId;
-      report('照片未能保存，可能是存储空间不足或存储被禁用。已有照片未改动，可重试添加。', true);
-    } finally { setBusy(false); }
+      pendingAlbum = ''; fileInput.value = '';
+      report([added ? '已保存 ' + added + ' 张照片。' : '未添加照片。', ...errors].join('\n'), errors.length > 0);
+    } catch (error) {
+      report(error.message + ' 本次已保存 ' + added + ' 张，其余照片可以重试。', true);
+    } finally { renderGallery(); setBusy(false); }
   }
   add.addEventListener('click', () => fileInput.click());
   edit.addEventListener('click', () => { editing = !editing; renderGallery(); });
@@ -347,18 +418,18 @@
   newAlbum.addEventListener('click', () => { createForm.hidden = !createForm.hidden; newAlbum.setAttribute('aria-expanded', String(!createForm.hidden)); if (!createForm.hidden) albumName.focus(); });
   document.getElementById('album-cancel').addEventListener('click', () => { closeCreate(); newAlbum.focus(); });
   createForm.addEventListener('submit', async event => {
-    event.preventDefault(); if (activeAlbum || busy || !database) return;
+    event.preventDefault(); if (activeAlbum || busy || !writable) return;
     const name = albumName.value.trim();
     if (!name || [...name].length > 24 || albums.some(album => album.name.toLowerCase() === name.toLowerCase())) {
       createError.textContent = '请输入不重复的相册名称，最多24字。'; createError.hidden = false; return;
     }
     setBusy(true); createError.hidden = true;
-    const record = { id: crypto.randomUUID(), name, createdAt: Date.now() };
+    const record = { id: crypto.randomUUID(), name };
     try {
-      await transaction('albums', 'readwrite', store => store.add(record));
-      albums.push(record); albumName.value = ''; closeCreate(); openAlbum(record.id);
+      await save('create-album', record);
+      albumName.value = ''; closeCreate(); openAlbum(record.id);
       report(`已创建「${name}」，可以向这本相册添加照片。`);
-    } catch (_) { createError.textContent = '相册保存失败，名称已保留，请重试。'; createError.hidden = false; }
+    } catch (error) { createError.textContent = error.message; createError.hidden = false; }
     finally { setBusy(false); }
   });
   photoAlbum.addEventListener('change', async () => {
@@ -366,21 +437,10 @@
     const nextId = photoAlbum.value;
     setBusy(true); photoAlbum.disabled = true; remove.disabled = true; lightboxError.hidden = true;
     try {
-      const record = { ...photo.record, albumId: nextId };
-      let updated = false;
-      await transaction('photos', 'readwrite', store => {
-        const request = store.get(photo[0]);
-        request.onsuccess = () => {
-          if (!request.result || request.result.albumId !== photo.record.albumId) return;
-          store.put(record);
-          updated = true;
-        };
-      });
-      if (!updated) throw new Error('照片已在另一页面修改');
-      photo.record = record; photo[4] = nextId;
+      await save('move-photo', { id: photo[0], albumId: nextId });
       renderGallery(); dialog.close();
       report(`已将「${photo[1]}」移到「${findAlbum(nextId).name}」。`);
-    } catch (_) { photoAlbum.value = photo[4]; lightboxError.textContent = '移动失败，原相册与照片保留，请重试。'; lightboxError.hidden = false; }
+    } catch (error) { photoAlbum.value = photo[4]; lightboxError.textContent = error.message; lightboxError.hidden = false; }
     finally { photoAlbum.disabled = false; remove.disabled = false; setBusy(false); }
   });
   async function deletePhoto(photo, fromLightbox = false) {
@@ -389,14 +449,12 @@
     remove.disabled = true;
     photoAlbum.disabled = true;
     try {
-      await transaction('photos', 'readwrite', store => store.delete(photo[0]));
-      photos.splice(photos.indexOf(photo), 1);
-      URL.revokeObjectURL(photo.url);
+      await save('delete-photo', { id: photo[0] });
       renderGallery();
       if (fromLightbox) dialog.close();
       report('已删除照片。');
-    } catch (_) {
-      const message = '删除失败，照片仍保留，请重试。';
+    } catch (error) {
+      const message = error.message;
       if (fromLightbox && dialog.open) {
         lightboxError.textContent = message;
         lightboxError.hidden = false;
@@ -417,24 +475,7 @@
     if (!confirm(`删除相册「${album.name}」？册内照片会移到「未分组」。`)) return;
     setBusy(true);
     try {
-      await new Promise((resolve, reject) => {
-        const tx = database.transaction(['photos', 'albums'], 'readwrite');
-        tx.oncomplete = resolve;
-        tx.onabort = () => reject(tx.error);
-        tx.objectStore('albums').delete(album.id);
-        const request = tx.objectStore('photos').openCursor();
-        request.onsuccess = () => {
-          const cursor = request.result;
-          if (!cursor) return;
-          if (cursor.value.albumId === album.id) cursor.update({ ...cursor.value, albumId: 'unfiled' });
-          cursor.continue();
-        };
-      });
-      albums.splice(albums.indexOf(album), 1);
-      for (const photo of albumPhotos(album.id)) {
-        photo[4] = 'unfiled';
-        photo.record.albumId = 'unfiled';
-      }
+      await save('delete-album', { id: album.id });
       if (pendingAlbum === album.id) {
         pendingAlbum = '';
         pendingFiles = [];
@@ -442,8 +483,8 @@
       }
       renderGallery();
       report(`已删除相册「${album.name}」，册内照片已移到「未分组」。`);
-    } catch (_) {
-      report('删除失败，相册和照片仍保留，请重试。', true);
+    } catch (error) {
+      report(error.message, true);
     } finally {
       setBusy(false);
       (edit.hidden ? newAlbum : edit).focus({ preventScroll: true });

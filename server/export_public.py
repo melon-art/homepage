@@ -3,10 +3,13 @@
 Run from the project root: python server/export_public.py
 This command never uploads files or changes the local content store.
 """
+import argparse
 import copy
+import hashlib
 import json
 from pathlib import Path
 import re
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -68,5 +71,60 @@ def export_public(root=ROOT):
     return snapshot
 
 
+def export_gallery(root=ROOT):
+    root = Path(root).resolve()
+    site = json.loads((root / 'data/site.json').read_text(encoding='utf-8-sig'))
+    if site.get('schemaVersion') != 1 or not site.get('initialized'):
+        raise ValueError('请先在本机完成资料保存。')
+    gallery = site.get('blogGallery', {'albums': [], 'photos': []})
+    albums = [{'id': album['id'], 'name': album['name']}
+              for album in gallery['albums'] if album.get('public') is True and album['id'] != 'unfiled']
+    selected = {album['id'] for album in albums}
+    photos, assets = [], {}
+    originals = root / '.local/gallery-uploads'
+    for photo in gallery['photos']:
+        if photo['albumId'] not in selected:
+            continue
+        image = photo['image']
+        match = re.fullmatch(r'api/gallery-assets/([a-f0-9]{64})\.(png|jpg|webp)', image['path'])
+        if not match:
+            raise ValueError('画廊附件路径无效。')
+        filename = match[0].rsplit('/', 1)[1]
+        original = originals / filename
+        if original.is_symlink() or not original.is_file():
+            raise ValueError('公开相册引用了缺失附件，原快照已保留。')
+        content = original.read_bytes()
+        if hashlib.sha256(content).hexdigest() != match[1]:
+            raise ValueError('公开相册的图片校验失败，原快照已保留。')
+        assets[filename] = content
+        photos.append({key: photo[key] for key in ('id', 'albumId', 'width', 'height')})
+        photos[-1]['image'] = {'name': image['name'], 'path': f'assets/gallery-published/{filename}'}
+    snapshot = {'albums': albums, 'photos': photos}
+    output = root / 'public/data/gallery.published.json'
+    target = root / 'public/assets/gallery-published'
+    target.mkdir(parents=True, exist_ok=True)
+    for filename, content in assets.items():
+        destination = target / filename
+        if not destination.is_file() or destination.read_bytes() != content:
+            with tempfile.NamedTemporaryFile(dir=target, delete=False) as temp:
+                temp.write(content)
+            Path(temp.name).replace(destination)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=output.parent, delete=False) as temp:
+        json.dump(snapshot, temp, ensure_ascii=False, indent=2)
+        temp.write('\n')
+    Path(temp.name).replace(output)
+    for old in target.iterdir():
+        if re.fullmatch(r'[a-f0-9]{64}\.(png|jpg|webp)', old.name) and old.name not in assets:
+            old.unlink()
+    print(f'画廊快照：{len(albums)} 本相册、{len(photos)} 张照片，等待部署。')
+    return snapshot
+
+
 if __name__ == '__main__':
-    export_public()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--gallery-only', action='store_true', help='只导出选择公开的画廊相册')
+    if parser.parse_args().gallery_only:
+        export_gallery()
+    else:
+        export_public()
