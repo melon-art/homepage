@@ -148,6 +148,10 @@
     if (attached.has(shell)) return attached.get(shell);
     const surface = shell.querySelector('.navigation-surface');
     if (!surface) return () => {};
+    const settingsLink = surface.querySelector('.settings-link');
+    if (settingsLink && window.SitePages?.entryURL && location.protocol === 'https:') {
+      settingsLink.href = SitePages.entryURL('settings.html');
+    }
     const removeBlogMenu = desktopBlogMenu(surface);
     const compact = mobileNavigation(surface);
     const wordmark = surface.querySelector('.wordmark');

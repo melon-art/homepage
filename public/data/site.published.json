@@ -463,6 +463,10 @@
               "path": "assets/published/f0aaffd1f8c7539f82f5218fac2e24de0c1eac19a79db83c726571e2af6c438c.pdf",
               "type": "application/pdf",
               "size": 12116687
+            },
+            "firstPage": {
+              "path": "assets/published/5b3632ad664eb5c67529fafd107e6bf063cc32aa5c379adc1f02ef05f8deb98c.webp",
+              "pages": 1
             }
           }
         ]
@@ -487,6 +491,10 @@
               "path": "assets/published/e13d9a785f557e8893f7a2bbd25db126efcaa19734d90502aaf48e880da9e20e.pdf",
               "type": "application/pdf",
               "size": 30196893
+            },
+            "firstPage": {
+              "path": "assets/published/df46bf2284b031de377bd687ef806ba2a44fd3564e28f1c01bd6fdd4ca49bb09.webp",
+              "pages": 641
             }
           }
         ],

@@ -840,7 +840,11 @@ class Handler(SimpleHTTPRequestHandler):
                 user = self.current_user()
                 if not user or user['role'] == 'viewer':
                     self.send_response(302)
-                    self.send_header('Location', '/account-settings.html' if user else '/login.html')
+                    target = '/account-settings.html' if user else '/login.html'
+                    query = urlsplit(self.path).query
+                    if re.fullmatch(r'v=[a-zA-Z0-9_-]{1,48}', query):
+                        target += '?' + query
+                    self.send_header('Location', target)
                     self.send_header('Cache-Control', 'no-store')
                     self.send_header('Content-Length', '0')
                     self.end_headers()

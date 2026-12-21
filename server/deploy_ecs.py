@@ -66,6 +66,23 @@ def proxy_config():
     pages = ('settings', 'news-edit', 'updates-edit', 'updates-manage', 'explore-edit',
              'explore-manage', 'blog-settings', 'blog-articles-settings')
     return MARK + '\n' + """
+    # Revalidate entry pages on every navigation. Exact protected routes still
+    # go through the account service and keep their stricter no-store policy.
+    location ~* [.]html$ {
+        expires -1;
+        try_files $uri =404;
+    }
+    location ^~ /assets/js/pdfjs-5.6.205/ {
+        gzip on;
+        gzip_types application/javascript text/javascript application/wasm;
+        gzip_vary on;
+        expires 30d;
+        try_files $uri =404;
+    }
+    location ^~ /assets/published/ {
+        expires 30d;
+        try_files $uri =404;
+    }
     location = /api/state {
         proxy_intercept_errors on;
         error_page 502 503 504 = /data/site.published.json;

@@ -3,7 +3,12 @@
   'use strict';
   // Root and index.html can retain different cached documents on static hosts.
   const publishedHost = ['melatius.love', 'www.melatius.love'].includes(location.hostname) || location.hostname.endsWith('.github.io');
-  const homeVersion = '20261127-home-2';
+  const pageVersion = '20261222-1';
+  function entryURL(path) {
+    const url = new URL(path, document.baseURI);
+    if (publishedHost && url.origin === location.origin) url.searchParams.set('v', pageVersion);
+    return url.href;
+  }
   const sections = [
     { id: 'home', label: 'Home', primary: 'about' },
     { id: 'research', label: '研究方向', primary: 'research' },
@@ -31,7 +36,7 @@
     if (!page?.href || (anchorId && !page.anchors.some(anchor => anchor.id === anchorId))) return '';
     try {
       const root = new URL('.', document.baseURI), url = new URL(page.href, root);
-      if (publishedHost && pageId === 'about') url.searchParams.set('v', homeVersion);
+      if (publishedHost) url.searchParams.set('v', pageVersion);
       if (url.protocol !== root.protocol || url.host !== root.host || !url.pathname.startsWith(root.pathname)) return '';
       if (anchorId) url.hash = anchorId;
       return url.href;
@@ -40,7 +45,7 @@
   function resolveUpdate(pageId, anchorId = '') {
     return pages.find(item => item.id === pageId)?.updates === false ? '' : resolve(pageId, anchorId);
   }
-  window.SitePages = { sections, pages, resolve, resolveUpdate, section: id => sections.find(item => item.id === id), page: id => pages.find(item => item.id === id) };
+  window.SitePages = { sections, pages, resolve, resolveUpdate, entryURL, section: id => sections.find(item => item.id === id), page: id => pages.find(item => item.id === id) };
   document.querySelectorAll('a[href="index.html"], a[href^="index.html#"]').forEach(link => {
     const anchor = new URL(link.getAttribute('href'), document.baseURI).hash.slice(1);
     const href = resolve('about', anchor);

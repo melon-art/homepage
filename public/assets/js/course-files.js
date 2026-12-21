@@ -122,95 +122,144 @@
   const prev = byId('preview-prev'), next = byId('preview-next'), pages = byId('preview-pages');
   const smaller = byId('preview-smaller'), larger = byId('preview-larger'), fit = byId('preview-fit');
   let active, documentTask, pdf, picture, page, zoom, renderTask, renderId = 0;
+  let first, pageCount, opening, loadingImage, session = 0;
   const vendor = new URL('assets/js/pdfjs-5.6.205/', document.baseURI).href;
-  async function asset(asset) {
+  function assetURL(asset) {
     if (!/^assets\/(uploads|published)\/[a-f0-9]{64}\.(bin|pdf|png|jpg)$/.test(asset.path)) throw new Error();
-    const response = await fetch(asset.path);
+    return new URL(asset.path, document.baseURI).href;
+  }
+  async function asset(asset) {
+    const response = await fetch(assetURL(asset));
     if (!response.ok) throw new Error();
     const blob = await response.blob();
     if (blob.size !== asset.size) throw new Error();
     return blob;
   }
   function controls() {
-    pages.hidden = !pdf;
-    if (pdf) {
-      byId('preview-page').textContent = page + ' / ' + pdf.numPages;
+    pages.hidden = !pageCount;
+    if (pageCount) {
+      byId('preview-page').textContent = page + ' / ' + pageCount;
       prev.disabled = page === 1;
-      next.disabled = page >= pdf.numPages;
+      next.disabled = page >= pageCount;
     }
     smaller.disabled = zoom <= 0.5;
     larger.disabled = zoom >= 3;
     fit.textContent = Math.round(zoom * 100) + '%';
   }
+  async function openPDF(source, ticket) {
+    const engine = await import(vendor + 'pdf.min.js');
+    if (session !== ticket) return;
+    engine.GlobalWorkerOptions.workerSrc = vendor + 'pdf.worker.min.js';
+    const task = documentTask = engine.getDocument({
+      url: assetURL(source), disableAutoFetch: true, disableStream: true,
+      rangeChunkSize: 65536, cMapUrl: vendor + 'cmaps/', cMapPacked: true,
+      standardFontDataUrl: vendor + 'standard_fonts/', wasmUrl: vendor + 'wasm/', isEvalSupported: false
+    });
+    task.onProgress = ({ loaded, total }) => {
+      if (session === ticket && !first && !pdf && total && loaded > 0) {
+        message(hint, '正在读取文档… ' + Math.min(100, Math.round(100 * loaded / total)) + '%');
+      }
+    };
+    const result = await task.promise;
+    if (session !== ticket) return;
+    pdf = result;
+    pageCount = pdf.numPages;
+  }
   async function paint() {
-    if (!viewer.open || (!pdf && !picture)) return;
+    if (!viewer.open || !active || loadingImage) return;
+    const source = active.preview || active.file;
+    if (!picture && source.type.startsWith('image/')) return;
     const id = ++renderId;
     renderTask?.cancel();
     controls();
     const width = Math.max(100, stage.clientWidth - 24);
     try {
-      if (picture) {
-        picture.style.width = Math.round(Math.min(picture.naturalWidth, width) * zoom) + 'px';
-        stage.replaceChildren(picture);
-      } else {
-        const sheet = await pdf.getPage(page);
-        if (id !== renderId) return;
-        const viewport = sheet.getViewport({ scale: width * zoom / sheet.getViewport({ scale: 1 }).width });
-        const ratio = Math.min(2, window.devicePixelRatio || 1,
-          Math.sqrt(12000000 / (viewport.width * viewport.height)));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.ceil(viewport.width * ratio);
-        canvas.height = Math.ceil(viewport.height * ratio);
-        canvas.style.width = viewport.width + 'px';
-        canvas.setAttribute('aria-label', '第 ' + page + ' 页');
-        renderTask = sheet.render({ canvas, viewport, transform: [ratio, 0, 0, ratio, 0, 0] });
-        await renderTask.promise;
-        if (id !== renderId) return;
-        stage.replaceChildren(canvas);
+      const image = picture || (page === 1 && first);
+      if (image) {
+        image.style.width = Math.round(Math.min(image.naturalWidth, width) * zoom) + 'px';
+        stage.replaceChildren(image);
+        stage.scrollTo(0, 0);
+        message(hint);
+        if (picture || zoom <= 1.25) return;
       }
+      if (!image) {
+        stage.replaceChildren();
+        message(hint, pageCount ? '正在读取第 ' + page + ' 页…' : '正在加载预览…');
+      }
+      if (!pdf) {
+        opening ||= openPDF(source, session);
+        await opening;
+        if (id !== renderId) return;
+        controls();
+      }
+      const sheet = await pdf.getPage(page);
+      if (id !== renderId) return;
+      const viewport = sheet.getViewport({ scale: width * zoom / sheet.getViewport({ scale: 1 }).width });
+      const ratio = Math.min(2, window.devicePixelRatio || 1,
+        Math.sqrt(12000000 / (viewport.width * viewport.height)));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(viewport.width * ratio);
+      canvas.height = Math.ceil(viewport.height * ratio);
+      canvas.style.width = viewport.width + 'px';
+      canvas.setAttribute('aria-label', '第 ' + page + ' 页');
+      renderTask = sheet.render({ canvas, viewport, transform: [ratio, 0, 0, ratio, 0, 0] });
+      await renderTask.promise;
+      if (id !== renderId) return;
+      stage.replaceChildren(canvas);
       stage.scrollTo(0, 0);
       message(hint);
     } catch (_) {
       if (id === renderId) {
-        stage.replaceChildren();
-        message(hint, '此页无法显示，可下载原文件查看。');
+        if (!pdf) {
+          opening = null;
+          documentTask?.destroy();
+          documentTask = null;
+        }
+        if (page === 1 && first) message(hint, '已显示首页图。高清预览暂时不可用，可下载原文件。');
+        else message(hint, '此页无法显示，可下载原文件查看。');
       }
     }
   }
   async function showPreview(entry) {
+    const ticket = ++session;
     active = entry;
+    loadingImage = true;
     zoom = page = 1;
     download.disabled = false;
     byId('preview-title').textContent = entry.title;
     message(hint, '正在加载预览…');
     controls();
     viewer.showModal();
-    const id = ++renderId;
     try {
       const source = entry.preview || entry.file;
-      const blob = await asset(source);
-      if (id !== renderId) return;
       if (source.type.startsWith('image/')) {
+        const blob = await asset(source);
+        if (ticket !== session) return;
         const img = new Image();
         img.alt = entry.title;
         img.src = URL.createObjectURL(blob);
         try { await img.decode(); } finally { URL.revokeObjectURL(img.src); }
-        if (id !== renderId) return;
+        if (ticket !== session) return;
         picture = img;
-      } else {
-        const engine = await import(vendor + 'pdf.min.js');
-        const data = await blob.arrayBuffer();
-        if (id !== renderId) return;
-        engine.GlobalWorkerOptions.workerSrc = vendor + 'pdf.worker.min.js';
-        documentTask = engine.getDocument({ data, cMapUrl: vendor + 'cmaps/', cMapPacked: true,
-          standardFontDataUrl: vendor + 'standard_fonts/', wasmUrl: vendor + 'wasm/', isEvalSupported: false });
-        const loaded = await documentTask.promise;
-        if (id !== renderId) return;
-        pdf = loaded;
+      } else if (/^assets\/published\/[a-f0-9]{64}\.webp$/.test(entry.firstPage?.path) &&
+                 Number.isSafeInteger(entry.firstPage.pages) && entry.firstPage.pages > 0) {
+        const img = new Image();
+        img.alt = '第 1 页';
+        img.src = entry.firstPage.path;
+        try {
+          await img.decode();
+          if (ticket !== session) return;
+          first = img;
+          pageCount = entry.firstPage.pages;
+        } catch (_) {
+          if (ticket !== session) return;
+          // Missing preview images fall back to PDF.js.
+        }
       }
+      loadingImage = false;
       paint();
     } catch (_) {
-      if (id === renderId) message(hint, '无法载入预览，请尝试下载原文件。');
+      if (ticket === session) message(hint, '无法载入预览，请尝试下载原文件。');
     }
   }
   download.addEventListener('click', async () => {
@@ -230,11 +279,13 @@
   });
   byId('preview-close').addEventListener('click', () => viewer.close());
   viewer.addEventListener('close', () => {
+    loadingImage = false;
+    ++session;
     ++renderId;
     renderTask?.cancel();
     documentTask?.destroy();
     stage.replaceChildren();
-    active = pdf = picture = documentTask = renderTask = null;
+    active = pdf = picture = documentTask = renderTask = first = opening = pageCount = null;
   });
   prev.onclick = () => { --page; paint(); };
   next.onclick = () => { ++page; paint(); };
@@ -242,7 +293,7 @@
   larger.onclick = () => { zoom += .25; paint(); };
   fit.onclick = () => { zoom = 1; paint(); };
   viewer.addEventListener('keydown', event => {
-    if (!pdf) return;
+    if (!pageCount) return;
     if (event.key === 'ArrowLeft') prev.click();
     if (event.key === 'ArrowRight') next.click();
   });

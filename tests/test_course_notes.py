@@ -73,6 +73,26 @@ class CourseTests(unittest.TestCase):
         self.assertTrue((self.root / item['file']['path']).exists())
         self.assertFalse(export_public(self.root)['courseNotes']['courses'][0]['files'])
 
+    def test_first_page_is_public_only_and_removed_with_pdf(self):
+        original = b'%PDF-1.7\n%%EOF'
+        course = self.save(0, id='sample-wave', action='add-file', fileTitle='讲义',
+                           upload=dict(name='讲义.pdf', data=base64.b64encode(original).decode()))[0]
+        def exported():
+            return export_public(self.root)['courseNotes']['courses'][0]['files']
+        with patch('server.export_public.first_page', side_effect=RuntimeError):
+            self.assertNotIn('firstPage', exported()[0])
+        with patch('server.export_public.first_page', return_value=(b'page', 641)) as render:
+            entry = exported()[0]
+            render.assert_called_once_with(original)
+        self.assertEqual(entry['firstPage']['pages'], 641)
+        image = self.root / 'public' / entry['firstPage']['path']
+        self.assertEqual(image.read_bytes(), b'page')
+        self.assertEqual((self.root / 'public' / entry['file']['path']).read_bytes(), original)
+        self.assertNotIn('firstPage', (self.root / 'data/site.json').read_text(encoding='utf-8'))
+        self.save(1, id=course['id'], action='remove-file', fileId=entry['id'])
+        self.assertEqual(exported(), [])
+        self.assertFalse(image.exists())
+
     @patch('server.course_files.office_pdf', return_value=b'%PDF-1.7\n%%EOF')
     def test_original_and_office_preview_in_backup_and_public_snapshot(self, convert):
         doc = io.BytesIO()
@@ -86,7 +106,10 @@ class CourseTests(unittest.TestCase):
         self.assertEqual(updated['image'], course['image'])
         self.assertEqual(updated['materials'], '讲义')
         item = updated['files'][0]
-        snapshot = export_public(self.root)['courseNotes']['courses'][0]['files'][0]
+        with patch('server.export_public.first_page', return_value=(b'page', 2)) as render:
+            snapshot = export_public(self.root)['courseNotes']['courses'][0]['files'][0]
+            render.assert_called_once_with(convert.return_value)
+        self.assertEqual(snapshot['firstPage']['pages'], 2)
         with zipfile.ZipFile(io.BytesIO(self.store.export())) as archive:
             for key, expected in [('file', doc.getvalue()), ('preview', convert.return_value)]:
                 self.assertEqual(archive.read(item[key]['path']), expected)

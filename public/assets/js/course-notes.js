@@ -142,11 +142,11 @@
     notify(readerStatus, course ? '' : '未找到这门课程，请返回课程笔记重新选择。');
     if (!course) {
       document.title = '课程资料';
-      document.querySelector('#reader-back').href = 'course-notes.html';
+      document.querySelector('#reader-back').href = SitePages.resolve('coursework');
       return;
     }
     document.title = course.title + ' · 课程资料';
-    document.querySelector('#reader-back').href = 'course-notes.html#book-' + encodeURIComponent(course.id);
+    document.querySelector('#reader-back').href = SitePages.resolve('coursework') + '#book-' + encodeURIComponent(course.id);
     drawCover(document.querySelector('#reader-cover'), course);
     document.querySelector('#reader-term').textContent = terms.find(t => t.id === course.termId).label;
     document.querySelector('#reader-title').textContent = course.title;
@@ -172,7 +172,7 @@
     document.querySelector('#note-term').textContent = term.label;
     document.querySelector('#note-course').textContent = course.title;
     document.querySelector('#note-english').textContent = course.english;
-    document.querySelector('#note-enter').href = 'course-notes.html?course=' + encodeURIComponent(course.id);
+    document.querySelector('#note-enter').href = SitePages.entryURL('course-notes.html?course=' + encodeURIComponent(course.id));
     const summary = document.querySelector('#note-overview');
     summary.textContent = course.overview || '暂无课程概述';
     summary.classList.toggle('note-empty', !course.overview);

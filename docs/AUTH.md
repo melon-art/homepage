@@ -67,8 +67,8 @@ sudo python3 /var/www/melatius/server/manage_accounts.py --production create --u
 
 ## 生产部署要求
 
-公网使用前需要让 Nginx 将 `/api/`、`/settings.html` 和其余内容管理页转发到运行中的 Python 服务，并使用 HTTPS。普通公开页面和资源可以由 Nginx 直接提供。生产反代需覆盖等价路径，确保受保护页面统一经过 Python 的角色检查。生产服务必须使用独立进程管理器启动。
+正式站 Nginx 在 HTTPS 下将 `/api/state`、`/api/auth/`、`/settings.html` 和内容管理页转发给独立的 Python 服务。普通公开页面和资源可以由 Nginx 直接提供。生产反代需覆盖等价路径，确保受保护页面统一经过 Python 的角色检查。生产服务必须使用独立进程管理器启动。
 
 `server/production.py` 仅监听服务器回环地址的 18765 端口。公网服务使用独立的 SQLite 库，路径为 `/var/lib/melatius-accounts/accounts.sqlite3`，不会复制本机账号或会话。登录后可管理自己的账号。网站内容始终读取 `public/data/site.published.json`，编辑和备份继续在本机完成。
 
-在已部署本站的 Ubuntu ECS 上，`sudo python3 server/deploy_ecs.py <完整提交号>` 会识别现有 HTTPS 站点、核对快进条件和公开数据、备份配置，再安装 systemd 服务及 Nginx 路由。离线包可直接运行 `sudo python3 melatius.pyz`。部署脚本会检查 Nginx、公开资料和匿名账号接口，失败时尝试回退。脚本要求现有仓库、单一匹配的 TLS 站点及其明确的 public 根目录。无法匹配时先核对配置。ECS 仍待实际部署验证。
+在已部署本站的 Ubuntu ECS 上，`sudo python3 server/deploy_ecs.py <完整提交号>` 会识别现有 HTTPS 站点、核对快进条件和公开数据、备份配置，再安装 systemd 服务及 Nginx 路由。离线包可直接运行 `sudo python3 melatius.pyz`。部署脚本会检查 Nginx、公开资料和匿名账号接口，失败时尝试回退。脚本要求现有仓库、单一匹配的 TLS 站点及其明确的 public 根目录。无法匹配时先核对配置。2026-12-22 已在 ECS 部署并通过匿名 HTTPS 验证，见 DEPLOY-005。

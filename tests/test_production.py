@@ -42,6 +42,13 @@ class PublishedSiteTest(unittest.TestCase):
         def login(username):
             return self.request('/api/auth/login', {'username': username, 'password': 'password1'})[1]['Set-Cookie'].split(';')[0]
         admin, viewer = login('admin'), login('reader')
+        for cookie, target in [('', '/login.html'), (viewer, '/account-settings.html'),
+                               (admin, '/account-settings.html')]:
+            status, headers, _ = self.request('/settings.html?v=20261222-1', cookie=cookie)
+            self.assertEqual(status, 302)
+            self.assertEqual(headers['Location'], target + '?v=20261222-1')
+            self.assertEqual(headers['Cache-Control'], 'no-store')
+        self.assertEqual(self.request('/settings.html?v=x&manage=1')[1]['Location'], '/login.html')
         for cookie in ('', viewer):
             self.assertEqual(self.request('/api/auth/accounts', cookie=cookie)[0], 403)
         self.assertEqual(self.request('/api/auth/accounts', cookie=admin, Host='localhost')[0], 403)

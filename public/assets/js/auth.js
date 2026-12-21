@@ -1,4 +1,8 @@
 (() => {
+  const entryURL = path => window.SitePages?.entryURL(path) || path;
+  for (const link of document.querySelectorAll('a[href^="account-settings.html"], a[href^="login.html"]')) {
+    link.href = entryURL(link.getAttribute('href'));
+  }
   async function request(path, data) {
     const options = { cache: 'no-store', credentials: 'same-origin' };
     if (data) {
@@ -65,8 +69,8 @@
     if (!switching) bindLogout(status, () => location.replace('login.html?signed-out=1'));
     bindForm(login, status, async data => {
       const { user } = await request('login', data);
-      if (params.get('next') === 'course-notes') location.replace('course-notes.html');
-      else location.replace(user.role === 'editor' ? 'settings.html' : 'index.html');
+      if (params.get('next') === 'course-notes') location.replace(entryURL('course-notes.html'));
+      else location.replace(entryURL(user.role === 'editor' ? 'settings.html' : 'index.html'));
     });
   }
 

@@ -15,6 +15,25 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def first_page(content):
+    """Render one bounded, static WebP locally. The PDF stays byte-for-byte intact."""
+    import pypdfium2 as pdfium
+    with pdfium.PdfDocument(content) as document:
+        page = document[0]
+        try:
+            width, height = page.get_size()
+            scale = min(1600 / width, 2400 / height)
+            bitmap = page.render(scale=scale)
+            try:
+                output = BytesIO()
+                bitmap.to_pil().save(output, 'WEBP', quality=84, method=4)
+                return output.getvalue(), len(document)
+            finally:
+                bitmap.close()
+        finally:
+            page.close()
+
+
 def export_public(root=ROOT):
     root = Path(root).resolve()
     source = root / 'data/site.json'
@@ -53,6 +72,23 @@ def export_public(root=ROOT):
                 rewrite(child)
 
     rewrite(snapshot)
+    previews = {}
+    for course in snapshot.get('courseNotes', {}).get('courses', []):
+        for entry in course.get('files', []):
+            source = entry.get('preview') or entry['file']
+            filename = source['path'].rsplit('/', 1)[-1]
+            if not filename.endswith('.pdf') or filename not in assets:
+                continue
+            if filename not in previews:
+                try:
+                    data, count = first_page(assets[filename])
+                except (ImportError, RuntimeError, ValueError, IndexError, OSError, ZeroDivisionError) as exc:
+                    print(f'课程首页图未生成，将使用 PDF 阅读器：{exc}')
+                    continue
+                name = hashlib.sha256(data).hexdigest() + '.webp'
+                assets[name] = data
+                previews[filename] = {'path': 'assets/published/' + name, 'pages': count}
+            entry['firstPage'] = previews[filename]
     # Read and validate every attachment before replacing the previous snapshot.
     output = root / 'public/data/site.published.json'
     target = root / 'public/assets/published'

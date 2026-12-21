@@ -78,6 +78,8 @@ JSON附件结构为 `{name,path,type,size}`，正文不内嵌图片编码。前�
 
 `courseNotes.courses[].files` 保存编号、展示名称、原件 `file` 和可选的 `preview`。同名文字行与文件合并展示一次，其他文件按添加顺序排列。修改文字清单不会删除附件。移除文件需要确认，原文字行仍在，历史备份和本机附件不物理删除。添加和移除沿用课程版本检查和本机管理员校验。
 
-图片和 PDF 直接读取原件。Word、PowerPoint 在添加时通过本地 LibreOffice（PATH 中的 soffice）或 Windows 桌面版 Office 生成 PDF 预览。转换超时、失败或预览超过 100 MB 时不保存该条目。浏览器使用随站点保存的 PDF.js 5.6.205，文件和许可在 `public/assets/js/pdfjs-5.6.205/`。PDF 以画布显示，动画、嵌入媒体和文档交互需下载后查看。
+图片直接读取原件。本机 PDF 使用原件。Word、PowerPoint 在添加时通过本地 LibreOffice（PATH 中的 soffice）或 Windows 桌面版 Office 生成 PDF 预览。转换超时、失败或预览超过 100 MB 时不保存该条目。浏览器使用随站点保存的 PDF.js 5.6.205，文件和许可在 `public/assets/js/pdfjs-5.6.205/`。PDF 高清页以画布显示，动画、嵌入媒体和文档交互需下载后查看。
+
+公开导出使用 `python -m pip install -r server/requirements-export.txt` 安装的 Pillow 和 pypdfium2 为 PDF 或 Office 预览生成第一张 WebP，宽度不超过 1600 像素，高度不超过 2400 像素。仅公开快照带 `firstPage.path` 和 `firstPage.pages`。打开先显示第一页，翻页或放大超过 125% 后使用 PDF.js 分段读取。首图无法生成或载入时直接使用 PDF.js。原件和下载路径不变。
 
 发布时先核对课程附件的公开范围，再按本站流程运行 `python server/export_public.py`。检查 `public/data/site.published.json`、`public/assets/published/` 中的原件和预览，连同课程前端和 PDF.js 目录一起部署。Office 原件使用 .bin 保存，下载按钮按原文件名恢复扩展名。读者无需安装 Office。生产站点用同源静态资源即可预览和下载，仍仅允许本机管理员上传。移除公开资料后需重新导出并部署，已下载的副本无法撤回。
