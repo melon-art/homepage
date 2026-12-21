@@ -111,7 +111,9 @@ def check_live(snapshot):
             if (state.get('user', 1) is None and state.get('canEdit') is False
                     and state.get('revision') == snapshot['revision']
                     and json.loads(get('data/site.json')) == snapshot
-                    and json.loads(get('api/auth/me')).get('user', 1) is None
+                    and json.loads(get('api/auth/me')) == {'user': None, 'canManageAccounts': False}
+                    and 'management-link' in get('account-settings.html')
+                    and 'showManagement' in get('assets/js/auth.js')
                     and 'login-form' in get('login.html') and get('course-notes.html')):
                 return
         except (subprocess.CalledProcessError, ValueError):

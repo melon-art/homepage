@@ -70,8 +70,113 @@
     });
   }
 
+  function showManagement(link) {
+    document.title = '账号管理 · 个人网站';
+    document.getElementById('personal-link').removeAttribute('aria-current');
+    link.setAttribute('aria-current', 'page');
+    const panel = document.getElementById('management');
+    const list = document.getElementById('accounts');
+    const count = document.getElementById('account-count');
+    const search = document.getElementById('account-search');
+    const refresh = document.getElementById('refresh-accounts');
+    const status = document.getElementById('management-status');
+    const template = document.getElementById('account-row');
+    const date = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' });
+    panel.hidden = false;
+    let revision = 0;
+
+    function filter() {
+      const query = search.value.trim().toLowerCase();
+      let matches = 0;
+      for (const row of list.children) {
+        row.hidden = !row.querySelector('bdi').textContent.toLowerCase().includes(query);
+        if (!row.hidden) matches++;
+      }
+      count.textContent = '共 ' + list.children.length + ' 个账号' + (query ? '，匹配 ' + matches + ' 个' : '');
+    }
+
+    function render({ accounts, actorId }) {
+      const fragment = document.createDocumentFragment();
+      for (const account of accounts) {
+        const { id, username, role, enabled, createdAt, version } = account;
+        const admin = role === 'editor';
+        const row = template.content.firstElementChild.cloneNode(true);
+        row.querySelector('bdi').textContent = username;
+        row.querySelector('.account-meta').textContent =
+          '#' + id + ' · 注册于 ' + date.format(createdAt * 1000) + (enabled ? ' · 已启用' : ' · 已停用');
+        const label = row.querySelector('.account-role');
+        label.textContent = admin ? '管理员' : '普通用户';
+        label.dataset.admin = String(admin);
+        if (id === actorId || !enabled) {
+          row.querySelector('.account-action').textContent = id === actorId ? '当前账号' : '';
+        } else {
+          const button = row.querySelector('button');
+          button.dataset.id = id;
+          button.textContent = admin ? '撤销管理员' : '设为管理员';
+          button.setAttribute('aria-label', button.textContent + ' · ' + username);
+          button.addEventListener('click', () => {
+            const name = '「' + username + '」（#' + id + '）';
+            const message = admin
+              ? '确定撤销' + name + '的管理员权限？对方将恢复为普通用户。'
+              : '确定将' + name + '设为管理员？对方重新登录后可以查看全部账号、修改他人权限，并在本机管理网站内容。';
+            if (confirm(message)) load({ actorId, id, version, role: admin ? 'viewer' : 'editor' });
+          });
+        }
+        fragment.append(row);
+      }
+      list.replaceChildren(fragment);
+      filter();
+    }
+
+    function clear() {
+      revision++;
+      list.replaceChildren();
+      count.textContent = status.textContent = '';
+    }
+
+    async function load(change) {
+      const current = ++revision;
+      refresh.disabled = true;
+      list.inert = true;
+      status.dataset.error = 'false';
+      status.textContent = change ? '正在保存…' : '正在读取账号…';
+      try {
+        const data = await request(change ? 'role' : 'accounts', change);
+        if (current !== revision) return;
+        render(data);
+        status.textContent = !change ? '' : change.role === 'editor'
+          ? '已设为管理员，对方需重新登录。' : '已恢复为普通用户。';
+      } catch (error) {
+        if (current !== revision) return;
+        list.replaceChildren();
+        count.textContent = '';
+        status.dataset.error = 'true';
+        status.textContent = error.message || '无法读取账号，请刷新列表。';
+      } finally {
+        if (current === revision) {
+          refresh.disabled = false;
+          list.inert = false;
+          if (change) list.querySelector('button[data-id="' + change.id + '"]')?.focus({ preventScroll: true });
+        }
+      }
+    }
+    search.addEventListener('input', filter);
+    refresh.addEventListener('click', () => load());
+    document.addEventListener('visibilitychange', () => document.hidden ? clear() : load());
+    addEventListener('pagehide', clear);
+    load();
+  }
+
+  const managementLink = document.getElementById('management-link');
   const controls = document.getElementById('account-controls');
+  if (managementLink && !controls) {
+    request('me').then(data => { managementLink.hidden = !data.canManageAccounts; }).catch(() => {});
+    return;
+  }
   if (controls) {
+    const account = document.getElementById('account');
+    const managing = new URLSearchParams(location.search).get('manage') === '1';
+    account.hidden = managing;
     const summary = document.getElementById('account-summary');
     const loginLink = document.getElementById('account-login');
     const usernameForm = document.getElementById('username-form');
@@ -86,7 +191,13 @@
       summary.textContent = '当前账号 · ' + username;
       usernameForm.elements.username.value = username;
     };
-    request('me').then(({ user }) => {
+    request('me').then(({ user, canManageAccounts }) => {
+      managementLink.hidden = !canManageAccounts;
+      if (managing && canManageAccounts) {
+        showManagement(managementLink);
+        return;
+      }
+      account.hidden = false;
       if (user?.id) {
         showUsername(user.username);
         controls.hidden = false;
@@ -95,6 +206,7 @@
         loginLink.hidden = false;
       }
     }).catch(() => {
+      account.hidden = false;
       summary.dataset.error = 'true';
       summary.textContent = '无法读取账号，请刷新后重试。';
     });

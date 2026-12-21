@@ -16,7 +16,7 @@ class PublishedHandler(Handler):
     server_version = 'Homepage'
     account_routes = {
         '/api/auth/' + name for name in
-        ('login', 'register', 'logout', 'username', 'password', 'delete-account')
+        ('login', 'register', 'logout', 'username', 'password', 'delete-account', 'role')
     }
 
     def is_editor(self):
@@ -27,6 +27,11 @@ class PublishedHandler(Handler):
         user = super().current_user()
         return dict(user, role='viewer') if user else None
 
+    def account_management_origin(self):
+        # Account administration is independent of the read-only published content.
+        return (self.headers.get('Host') in ('melatius.love', 'www.melatius.love')
+                and self.headers.get('X-Forwarded-Proto') == 'https')
+
     def do_GET(self):
         route = unquote(urlsplit(self.path).path)
         if route == '/api/state':
@@ -36,7 +41,7 @@ class PublishedHandler(Handler):
                 self.json(self.editor_state(snapshot, self.current_user()))
             except (OSError, ValueError):
                 self.json({'error': '暂时无法读取公开资料。'}, 503)
-        elif route == '/api/auth/me' or route in self.editor_pages:
+        elif route in ('/api/auth/me', '/api/auth/accounts') or route in self.editor_pages:
             super().do_GET()
         else:
             self.json({'error': '接口不存在。'}, 404)
@@ -46,9 +51,7 @@ class PublishedHandler(Handler):
             self.json({'error': '网站内容仅可在本机修改。'}, 403)
             return
         host = self.headers.get('Host')
-        if (host not in ('melatius.love', 'www.melatius.love')
-                or self.headers.get('X-Forwarded-Proto') != 'https'
-                or self.headers.get('Origin') != 'https://' + host):
+        if not self.account_management_origin() or self.headers.get('Origin') != 'https://' + host:
             self.json({'error': '请求来源无效。'}, 403)
             return
         super().do_POST()

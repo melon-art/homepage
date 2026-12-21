@@ -38,7 +38,11 @@ class AuthStore:
             );
             """
         )
-        self.connection.commit()
+        # SQLite can reuse a deleted user's id, even for a same-second registration.
+        with self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            if not any(row["name"] == "role_version" for row in self.connection.execute("PRAGMA table_info(users)")):
+                self.connection.execute("ALTER TABLE users ADD COLUMN role_version TEXT NOT NULL DEFAULT ''")
 
     @staticmethod
     def _password(password: str, salt: bytes | None = None) -> str:
@@ -84,8 +88,8 @@ class AuthStore:
         try:
             with self.lock, self.connection:
                 cursor = self.connection.execute(
-                    "INSERT INTO users(username, password_hash, role, created_at) VALUES (?, ?, ?, ?)",
-                    (username, password_hash, role, int(time.time())),
+                    "INSERT INTO users(username, password_hash, role, created_at, role_version) VALUES (?, ?, ?, ?, ?)",
+                    (username, password_hash, role, int(time.time()), secrets.token_hex(16)),
                 )
         except sqlite3.IntegrityError as error:
             raise ValueError("账号名已存在。") from error
@@ -146,6 +150,37 @@ class AuthStore:
             (token, int(time.time())),
         ).fetchone()
 
+    def managed_accounts(self, token: str | None, change: dict | None = None) -> dict | None:
+        """Check the signed-in administrator and read or update a consistent account list."""
+        with self.lock, self.connection:
+            self.connection.execute("BEGIN IMMEDIATE" if change else "BEGIN")
+            actor = self._account_for_token(token)
+            if not actor or actor["role"] != "editor":
+                return None
+            if change is not None:
+                if change["actorId"] != actor["id"]:
+                    raise ValueError("登录账号已切换，请刷新列表。")
+                if change["id"] == actor["id"]:
+                    raise ValueError("不能修改自己的权限。")
+                role = change["role"]
+                if role not in ("viewer", "editor"):
+                    raise ValueError("账号角色无效。")
+                cursor = self.connection.execute(
+                    """UPDATE users SET role = ?, role_version = ?
+                       WHERE id = ? AND role_version = ? AND role != ? AND enabled = 1""",
+                    (role, secrets.token_hex(16), change["id"], change["version"], role),
+                )
+                if cursor.rowcount != 1:
+                    raise ValueError("账号或权限已变化，请刷新列表后再操作。")
+                if role == "editor":
+                    # Existing viewer sessions must not acquire elevated privileges.
+                    self.connection.execute("DELETE FROM sessions WHERE user_id = ?", (change["id"],))
+            rows = self.connection.execute(
+                """SELECT id, username, role, enabled, created_at AS createdAt, role_version AS version
+                   FROM users ORDER BY created_at DESC, id DESC"""
+            )
+            return {"actorId": actor["id"], "accounts": [dict(row, enabled=bool(row["enabled"])) for row in rows]}
+
     def rename(self, token: str | None, username: str) -> str | None:
         username = self._username(username)
         try:
@@ -154,7 +189,8 @@ class AuthStore:
                 account = self._account_for_token(token)
                 if not account:
                     return None
-                self.connection.execute("UPDATE users SET username = ? WHERE id = ?", (username, account["id"]))
+                self.connection.execute("UPDATE users SET username = ?, role_version = ? WHERE id = ?",
+                                        (username, secrets.token_hex(16), account["id"]))
                 return username
         except sqlite3.IntegrityError as error:
             raise ValueError("账号名已存在。") from error

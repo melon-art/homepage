@@ -10,14 +10,21 @@ except ImportError:
 
 
 parser = argparse.ArgumentParser()
-parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
+storage = parser.add_mutually_exclusive_group()
+storage.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
+storage.add_argument('--production', action='store_true', help='Use the existing ECS account database')
 sub = parser.add_subparsers(dest='action', required=True)
 create = sub.add_parser('create')
 create.add_argument('--username', required=True)
 create.add_argument('--role', choices=('editor', 'viewer'), default='viewer')
 sub.add_parser('list')
 args = parser.parse_args()
-auth = AuthStore(args.root / '.local/accounts.sqlite3')
+database = args.root / '.local/accounts.sqlite3'
+if args.production:
+    database = Path('/var/lib/melatius-accounts/accounts.sqlite3')
+    if not database.is_file():
+        parser.error('生产账号库尚未初始化，请先部署并启动账号服务。')
+auth = AuthStore(database)
 try:
     if args.action == 'list':
         for row in auth.connection.execute('SELECT username, role, enabled FROM users ORDER BY id'):

@@ -28,7 +28,7 @@
 | 图标、字体 | 内联描边SVG；16个正式入口共用本地汉仪唐美人55W，涵盖导航、编辑器、卡牌与地图；已安装时直接使用本机字库，否则读取完整WOFF2；无远程字体请求，旧地图字库保留作历史资源 |
 | 数据 | `data/site.json` 保存资料、News、展示中的 Updates 和 `explore` 卡牌集合；附件独立保存至 `assets/uploads/`；草稿和自动备份在 Git 忽略的 `.local/`；旧 localStorage／IndexedDB 只用于用户主动迁移，不再写入内容；实际site.json、上传附件和.local被Git忽略，仓库只提供空白public/data/site.example.json |
 | 构建和依赖 | 首页／编辑页无需构建；探索模块独立使用src/explore/package.json（React19.2.0、Framer Motion12.23.24、esbuild0.25.12），构建产物已保存，浏览时无需安装依赖 |
-| 服务端 | Python 标准库 `server/server.py` 提供文件读写与账号 API。查看账号从设置管理本人的账号名、密码和会话，编辑账号可管理网站内容。兼容无会话的本机回环编辑；ECS 反向代理和公网账号部署待验证。见 [账号与权限](AUTH.md) |
+| 服务端 | Python 标准库 `server/server.py` 提供文件读写与账号 API。普通用户在设置中管理本人账号。已登录管理员可查看注册账号、授予和撤销他人管理员权限。本机默认编辑身份不能管理账号。生产服务 `server/production.py` 使用独立账号库，公开内容只读。见 [账号与权限](AUTH.md) |
 | 版本管理 | Git，分支 `main`，已配置 GitHub 远程 `melon-art/homepage` |
 | 部署 | 域名 https://melatius.love/ 由阿里云 ECS 的 Nginx 提供服务，站点根目录为仓库的 public/。代码推送后由 ECS 快进到已核对的提交。公开内容更新通过 server/export_public.py 生成公开快照后单独发布，详见 STORAGE。GitHub Pages 工作流仍存在。 |
 

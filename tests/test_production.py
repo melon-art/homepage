@@ -35,6 +35,28 @@ class PublishedSiteTest(unittest.TestCase):
             response = client.getresponse()
             return response.status, response.headers, response.read()
 
+    def test_published_admin_manages_accounts_only(self):
+        auth = self.http.auth
+        auth.create_user('admin', 'password1', 'editor')
+        auth.create_user('reader', 'password1')
+        def login(username):
+            return self.request('/api/auth/login', {'username': username, 'password': 'password1'})[1]['Set-Cookie'].split(';')[0]
+        admin, viewer = login('admin'), login('reader')
+        for cookie in ('', viewer):
+            self.assertEqual(self.request('/api/auth/accounts', cookie=cookie)[0], 403)
+        self.assertEqual(self.request('/api/auth/accounts', cookie=admin, Host='localhost')[0], 403)
+        self.assertTrue(json.loads(self.request('/api/auth/me', cookie=admin)[2])['canManageAccounts'])
+        data = json.loads(self.request('/api/auth/accounts', cookie=admin)[2])
+        row = next(row for row in data['accounts'] if row['username'] == 'reader')
+        change = dict(actorId=data['actorId'], id=row['id'], role='editor', version=row['version'])
+        self.assertEqual(self.request('/api/auth/role', change, admin, Origin='')[0], 403)
+        self.assertEqual(self.request('/api/auth/role', change, viewer)[0], 403)
+        self.assertEqual(self.request('/api/auth/role', change, admin)[0], 200)
+        promoted = login('reader')
+        self.assertEqual(self.request('/api/auth/accounts', cookie=promoted)[0], 200)
+        self.assertFalse(json.loads(self.request('/api/state', cookie=promoted)[2])['canEdit'])
+        self.assertEqual(self.request('/api/profile', {}, promoted)[0], 403)
+
     def test_only_snapshot_and_account_operations(self):
         state = json.loads(self.request('/api/state', Host='localhost')[2])
         self.assertEqual(state['revision'], 7)

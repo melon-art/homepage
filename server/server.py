@@ -709,7 +709,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return value
         return None
 
-    def current_user(self):
+    def account_user(self):
         token = self.session_token()
         if token is not None:
             auth = getattr(self.server, 'auth', None)
@@ -718,9 +718,37 @@ class Handler(SimpleHTTPRequestHandler):
             return {'id': 0, 'username': 'local', 'role': 'editor'}
         return None
 
+    def current_user(self):
+        # The published service limits the content role independently of account management.
+        return self.account_user()
+
     def can_edit(self):
         user = self.current_user()
         return bool(user and user['role'] == 'editor')
+
+    def account_management_origin(self):
+        return self.is_editor()
+
+    def auth_accounts(self, *, update=False):
+        self.require_same_origin()
+        if not self.account_management_origin() or not self.session_token():
+            raise Problem('请使用管理员账号登录。', 403)
+        change = None
+        if update:
+            change = self.read_json()
+            if (set(change) != {'actorId', 'id', 'version', 'role'}
+                    or any(type(change[key]) is not int or not 0 < change[key] < 2**63
+                           for key in ('actorId', 'id'))
+                    or not isinstance(change['version'], str)
+                    or change['role'] not in ('editor', 'viewer')):
+                raise Problem('权限修改参数无效。')
+        try:
+            result = self.server.auth.managed_accounts(self.session_token(), change)
+        except ValueError as error:
+            raise Problem(str(error), 409) from error
+        if result is None:
+            raise Problem('请使用管理员账号登录。', 403)
+        self.json(result)
 
     def editor_state(self, state, user):
         editor = bool(user and user['role'] == 'editor')
@@ -752,7 +780,12 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             route = unquote(urlsplit(self.path).path)
             if route == '/api/auth/me':
-                self.json({'user': self.current_user()})
+                user = self.account_user()
+                admin = bool(user and user['id'] and user['role'] == 'editor' and self.account_management_origin())
+                self.json({'user': user, 'canManageAccounts': admin})
+                return
+            if route == '/api/auth/accounts':
+                self.auth_accounts()
                 return
             if route == '/api/state':
                 user = self.current_user()
@@ -854,6 +887,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             if route == '/api/auth/register':
                 self.auth_register()
+                return
+            if route == '/api/auth/role':
+                self.auth_accounts(update=True)
                 return
             if route in ('/api/auth/username', '/api/auth/password'):
                 self.auth_update_account(route)

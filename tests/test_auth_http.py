@@ -58,6 +58,78 @@ class AuthHTTPTests(unittest.TestCase):
         headers = {'Cookie': cookie} if cookie is not None else {}
         return urllib.request.urlopen(urllib.request.Request(self.base + path, headers=headers))
 
+    def test_manage_accounts_requires_real_local_admin(self):
+        viewer, _ = self.login('viewer_one', 'viewer-password1')
+        editor, _ = self.login('editor_one', 'editor-password1')
+        for headers in ({}, {'Cookie': viewer}, {'Cookie': editor, 'Host': 'site.example'},
+                        {'Cookie': editor, 'Origin': 'https://other.example'}):
+            for path in ('accounts', 'role'):
+                url = self.base + '/api/auth/' + path
+                payload = None if path == 'accounts' else json.dumps({
+                    'actorId': self.editor['id'], 'id': self.viewer['id'], 'version': '', 'role': 'editor'
+                }).encode()
+                with self.assertRaises(urllib.error.HTTPError) as blocked:
+                    urllib.request.urlopen(urllib.request.Request(
+                        url, data=payload, headers={'Content-Type': 'application/json', **headers}))
+                self.assertEqual(blocked.exception.code, 403)
+                blocked.exception.close()
+        for cookie, allowed in ((None, False), (viewer, False), (editor, True)):
+            with self.get('/api/auth/me', cookie) as response:
+                self.assertEqual(json.load(response)['canManageAccounts'], allowed)
+
+    def test_change_role_and_refresh_access(self):
+        viewer, _ = self.login('viewer_one', 'viewer-password1')
+        editor, _ = self.login('editor_one', 'editor-password1')
+        headers = {'Cookie': editor, 'Origin': self.base}
+        with self.get('/api/auth/accounts', editor) as response:
+            self.assertEqual(response.headers['Cache-Control'], 'no-store')
+            data = json.load(response)
+        self.assertEqual(data['actorId'], self.editor['id'])
+        self.assertEqual(len(data['accounts']), 2)
+        for row in data['accounts']:
+            self.assertEqual(set(row), {'id', 'username', 'role', 'enabled', 'createdAt', 'version'})
+        target = next(row for row in data['accounts'] if row['role'] == 'viewer')
+        change = dict(actorId=data['actorId'], id=target['id'], version=target['version'], role='editor')
+        for extra, status in [({'id': data['actorId'], 'role': 'viewer'}, 409), ({'role': 'other'}, 400),
+                              ({'id': True}, 400), ({'enabled': False}, 400), ({'actorId': target['id']}, 409)]:
+            with self.assertRaises(urllib.error.HTTPError) as blocked:
+                self.post('/api/auth/role', {**change, **extra}, headers)
+            self.assertEqual(blocked.exception.code, status)
+            blocked.exception.close()
+        with self.post('/api/auth/role', change, headers) as response:
+            promoted = next(row for row in json.load(response)['accounts'] if row['id'] == target['id'])
+            self.assertEqual(promoted['role'], 'editor')
+        with self.get('/api/auth/me', viewer) as response:
+            self.assertIsNone(json.load(response)['user'])
+        promoted_cookie, _ = self.login('viewer_one', 'viewer-password1')
+        with self.get('/api/auth/accounts', promoted_cookie) as response:
+            self.assertEqual(json.load(response)['actorId'], target['id'])
+        with self.post('/api/auth/role', dict(change, version=promoted['version'], role='viewer'), headers) as response:
+            self.assertEqual(response.status, 200)
+        with self.get('/api/state', promoted_cookie) as response:
+            self.assertFalse(json.load(response)['canEdit'])
+        with self.assertRaises(urllib.error.HTTPError) as stale:
+            self.post('/api/auth/role', change, headers)
+        self.assertEqual(stale.exception.code, 409)
+        stale.exception.close()
+
+    def test_old_list_cannot_promote_recreated_account(self):
+        editor, _ = self.login('editor_one', 'editor-password1')
+        self.auth.create_user('same', 'password1')
+        cookie, _ = self.login('same', 'password1')
+        with self.get('/api/auth/accounts', editor) as response:
+            old = json.load(response)['accounts'][0]
+        with self.post('/api/auth/delete-account', {'username': 'same', 'currentPassword': 'password1'}, {'Cookie': cookie}):
+            pass
+        new = self.auth.create_user('same', 'password1')
+        self.assertEqual(old['id'], new['id'])
+        with self.assertRaises(urllib.error.HTTPError) as stale:
+            self.post('/api/auth/role', dict(actorId=self.editor['id'], id=old['id'], version=old['version'],
+                                             role='editor'), {'Cookie': editor})
+        self.assertEqual(stale.exception.code, 409)
+        stale.exception.close()
+        self.assertEqual(self.auth.authenticate('same', 'password1')['role'], 'viewer')
+
     def test_viewer_can_login_but_cannot_write(self):
         cookie, body = self.login('viewer_one', 'viewer-password1')
         self.assertEqual(body['user']['role'], 'viewer')

@@ -12,6 +12,7 @@
   <script src="assets/js/file-store.js?v=24b70546dbe1" defer></script>
   <script src="assets/js/about.js?v=4efae92768a9" defer></script>
   <script src="assets/js/profile.js?v=1c1bf2b04059" defer></script>
+  <script src="assets/js/auth.js?v=2ddfb2e70734" defer></script>
   <link rel="stylesheet" href="assets/css/settings.css?v=45000350cab6">
   <style>
     textarea { min-height: 240px; resize: vertical; }
@@ -52,7 +53,13 @@
     </header>
     <main class="settings-layout">
       <aside class="settings-sidebar">
-        <nav class="settings-nav" aria-label="设置导航"><a href="#basic-info" aria-current="page">基本信息</a><a href="explore-manage.html">探索广场</a><details class="blog-settings-menu"><summary>博客</summary><div><a href="blog-settings.html">个人信息</a><a href="blog-articles-settings.html">文章编辑</a></div></details><a href="account-settings.html">账号设置</a></nav>
+        <nav class="settings-nav" aria-label="设置导航">
+          <a href="#basic-info" aria-current="page">基本信息</a>
+          <a href="explore-manage.html">探索广场</a>
+          <details class="blog-settings-menu"><summary>博客</summary><div><a href="blog-settings.html">个人信息</a><a href="blog-articles-settings.html">文章编辑</a></div></details>
+          <a href="account-settings.html">账号设置</a>
+          <a href="account-settings.html?manage=1" id="management-link" hidden>账号管理</a>
+        </nav>
       </aside>
       <section class="settings-main" id="basic-info" aria-labelledby="settings-title">
         <h1 id="settings-title">基本信息</h1>
