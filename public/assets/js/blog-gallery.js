@@ -43,6 +43,7 @@
   let activeAlbum = new URLSearchParams(location.search).get('album') || '';
   let busy = true;
   let loaded = false, editing = false;
+  let previewIndex = 0, gridFrame = 0;
   const photoURL = photo => photo.url;
   const findAlbum = id => albums.find(album => album.id === id);
   const albumPhotos = id => photos.filter(photo => photo[4] === id);
@@ -72,6 +73,9 @@
       if (!image?.path?.startsWith(prefix) || !/^[a-f0-9]{64}[.](png|jpg|webp)$/.test(image.path.slice(prefix.length))) continue;
       const photo = [record.id, image.name, record.width, record.height, record.albumId];
       photo.url = image.path;
+      if (!writable && /^assets\/gallery-published\/[a-f0-9]{64}\.webp$/.test(record.thumbnail)) {
+        photo.thumbnail = record.thumbnail;
+      }
       photo.local = writable;
       photos.push(photo);
     }
@@ -91,9 +95,36 @@
     if (!grid.clientWidth) return;
     const styles = getComputedStyle(grid);
     const gap = parseFloat(styles.rowGap), row = parseFloat(styles.gridAutoRows);
-    for (const button of grid.children) {
-      button.style.gridRowEnd = `span ${Math.ceil((button.getBoundingClientRect().height + gap) / (row + gap))}`;
-    }
+    const items = [...grid.children];
+    const spans = items.map(item => Math.ceil((item.getBoundingClientRect().height + gap) / (row + gap)));
+    items.forEach((item, index) => {
+      const span = `span ${spans[index]}`;
+      if (item.style.gridRowEnd !== span) item.style.gridRowEnd = span;
+    });
+  }
+  function scheduleGrid() {
+    if (gridFrame) return;
+    gridFrame = requestAnimationFrame(() => { gridFrame = 0; fitGrid(); });
+  }
+  function previewImage(photo, alt, onError) {
+    const image = element('img');
+    image.alt = alt;
+    image.width = photo[2];
+    image.height = photo[3];
+    image.decoding = 'async';
+    const index = previewIndex++;
+    if (index >= 4) image.loading = 'lazy';
+    if (index === 0) image.fetchPriority = 'high';
+    let usingThumbnail = Boolean(photo.thumbnail);
+    image.addEventListener('load', scheduleGrid);
+    image.addEventListener('error', () => {
+      if (usingThumbnail) {
+        usingThumbnail = false;
+        image.src = photoURL(photo);
+      } else onError(image);
+    });
+    image.src = photo.thumbnail || photoURL(photo);
+    return image;
   }
   function renderPhoto(photo, collection) {
     const button = element('button', 'gallery-photo');
@@ -102,17 +133,12 @@
     button.dataset.albumId = photo[4];
     button.setAttribute('aria-label', `查看大图：${photo[1]}`);
     button.setAttribute('aria-haspopup', 'dialog');
-    const image = element('img');
-    image.alt = photo[1]; image.width = photo[2]; image.height = photo[3];
-    image.decoding = 'async';
     const caption = element('span', 'gallery-caption', photo[1]);
-    image.addEventListener('load', fitGrid);
-    image.addEventListener('error', () => {
+    const image = previewImage(photo, photo[1], image => {
       image.hidden = true; button.classList.add('is-failed');
       caption.textContent = `${photo[1]} · 图片暂时无法显示，点击重试`;
-      fitGrid();
+      scheduleGrid();
     });
-    image.src = photoURL(photo);
     button.append(image, caption);
     button.addEventListener('click', () => {
       if (button.classList.contains('is-failed')) {
@@ -216,6 +242,7 @@
     grid.classList.toggle('is-album-overview', overview);
     grid.setAttribute('aria-label', overview ? '相册与同册照片' : `${album?.name || '相册'}的照片`);
     grid.replaceChildren();
+    previewIndex = 0;
     if (overview) {
       for (const [albumIndex, item] of visibleAlbums.entries()) {
         const members = albumPhotos(item.id);
@@ -229,13 +256,10 @@
         cover.setAttribute('aria-label', `进入相册：${item.name}，${members.length}张照片`);
         if (coverPhoto) {
           cover.dataset.photoId = coverPhoto[0];
-          const image = element('img');
-          image.width = coverPhoto[2]; image.height = coverPhoto[3]; image.alt = '';
-          image.addEventListener('load', fitGrid);
-          image.addEventListener('error', () => {
-            image.hidden = true; cover.classList.add('is-empty', 'is-failed'); fitGrid();
+          const image = previewImage(coverPhoto, '', image => {
+            image.hidden = true; cover.classList.add('is-empty', 'is-failed'); scheduleGrid();
           });
-          image.src = photoURL(coverPhoto); cover.append(image);
+          cover.append(image);
         }
         const copy = element('span', 'album-cover-copy');
         copy.append(element('strong', '', item.name), element('span', '', `${members.length} 张照片`));
@@ -269,7 +293,7 @@
     if (index < 0 || index >= lightboxPhotos.length) return;
     selected = index; renderLarge(); if (document.activeElement.disabled) close.focus();
   }
-  new ResizeObserver(fitGrid).observe(grid);
+  new ResizeObserver(scheduleGrid).observe(grid);
   close.addEventListener('click', () => dialog.close());
   previous.addEventListener('click', () => step(-1)); next.addEventListener('click', () => step(1));
   largeImage.addEventListener('error', () => { largeImage.hidden = true; title.textContent = '图片暂时无法显示，请关闭后重试'; });

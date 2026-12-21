@@ -45,6 +45,7 @@
       input.addEventListener('input', () => input.setCustomValidity(''));
       composer.addEventListener('submit', event => {
         event.preventDefault();
+        if (window.SiteStorage?.isViewer) return;
         const body = input.value.trim();
         if (!body) {
           input.setCustomValidity('请填写内容。');
@@ -179,6 +180,7 @@
         article.tags.forEach(tag => tags.append(node('li', tag)));
         target.append(tags);
       }
+      await window.SiteStorage?.ready;
       showComments(article.id);
     } catch (_) { unavailable('文章加载失败，请刷新重试，或从顶部「个人博客」打开目录。'); }
   }

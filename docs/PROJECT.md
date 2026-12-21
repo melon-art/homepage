@@ -6,9 +6,9 @@
 
 这是个人学术主页，面向希望了解站点主人基本情况、研究兴趣、课程与个人活动的访问者。当前阶段为**静态首页草稿，基础界面与交互已实现，真实内容尚未补齐；已通过阿里云 ECS 发布，域名为 https://melatius.love/；画廊发布见 DEPLOY-003**。
 
-首页包含个人资料栏、About、News 和 Updates；顶部栏目顺序为 Home、研究方向、课程作业、个人博客、获奖、探索广场，其后保留设置入口。个人博客目录、阅读页、画廊与探索广场门户、美食地图首期已接入。研究方向、课程作业和获奖仍待建立；餐馆推荐与另两个探索子板块内容待补齐。个人博客／探索广场沿用 hobbies／activities 内部 ID，保留已有 Updates 草稿关联。提供电脑本机使用的文件编辑服务，尚无账号系统或公网管理后台。页面语言当前为中文资料与少量英文栏目名，最终语言待确认。
+首页包含个人资料栏、About、News 和 Updates；顶部栏目顺序为 Home、研究方向、课程笔记、个人博客、获奖、探索广场，其后保留设置入口。个人博客目录、阅读页、画廊与探索广场门户、美食地图首期已接入。[课程笔记](../public/course-notes.html)已接入三学期目录及本机管理员科目编辑，真实笔记待资料。研究方向和获奖仍待建立；餐馆推荐与另两个探索子板块内容待补齐。个人博客／探索广场沿用 hobbies／activities 内部 ID，保留已有 Updates 草稿关联。本机文件编辑服务支持编辑账号与查看账号，公网账号部署待验证。页面语言当前为中文资料与少量英文栏目名，最终语言待确认。
 
-探索广场已正式接入[explore.html](../public/explore.html)：美食地图、瓜瓣READ、概念集重复排列为18张卡，覆盖完整圆周；支持连续旋转、悬停抽出与两侧让位、选中描述。美食卡进入正式地图，其余两类仍进入内容待添加页。EXPLORE背景字调浅为oklch(91% .006 88)，保持最终确认的宽度、位置及3/4字高。门户与美食地图均在site-pages.js的Updates目录登记，顶栏探索广场仍进入门户。React／Framer Motion仅用于此局部模块，首页与编辑功能保持原实现；源码与构建见src/explore/，验证见TASKS E41／E54／E57。仓库外预览保留为历史稿。
+探索广场已正式接入[explore.html](../public/explore.html)：默认使用暖金山景、板块选择条、大图、双箭头名称和缩略图。旧转盘保留在 explore.html?view=wheel，美食地图、瓜瓣READ、概念集重复排列为18张卡，覆盖完整圆周；支持连续旋转、悬停抽出与两侧让位、选中描述。美食卡进入正式地图，其余两类仍进入内容待添加页。EXPLORE背景字调浅为oklch(91% .006 88)，保持最终确认的宽度、位置及3/4字高。门户与美食地图均在site-pages.js的Updates目录登记，顶栏探索广场仍进入门户。React／Framer Motion仅用于此局部模块，首页与编辑功能保持原实现；源码与构建见src/explore/，验证见TASKS E41／E54／E57。仓库外预览保留为历史稿。
 
 ## 技术栈与运行方式
 
@@ -19,15 +19,16 @@
 | 项目 | 当前真实实现 |
 | --- | --- |
 | 页面 | `public/explore-manage.html` 设置内探索广场管理、`public/explore-edit.html` 卡牌编辑；`public/index.html` 首页、`public/settings.html` 设置页、`public/news-edit.html` 独立 News 新增／编辑页、`public/news.html` 全部新闻页、`public/updates-edit.html` 更新编辑页、`public/updates-manage.html` 更新管理页，原生 HTML |
+| 课程笔记 | `public/course-notes.html` 复用博客侧栏。登录编辑账号可在本机新增、删除科目，编辑中英文名并生成书封。直接点书封可查看课程概述和资料清单，本机管理员可在弹窗内编辑。所有读者均可点「进入」打开对应科目的资料页，地址按课程编号区分，返回时定位原书封。管理员可在本机添加课程文件，读者点文件词条可预览并下载原件。格式、预览依赖与发布步骤见[存储说明](STORAGE.md#课程文件与预览)。示例保留在页面脚本，变更与新增存入 `data/site.json` 的 `courseNotes`。生成方式见 [账号说明](AUTH.md)。 |
 | 个人博客 | `public/blog.html` 和 `public/blog-article.html` 共用资料及标签侧栏。博客昵称、头像及背景在设置的「博客」中单独编辑，裁切位置与缩放随各图片保存，存入 `data/site.json` 的 `blogAppearance` 并纳入完整备份。设置侧栏「博客」下设个人信息与文章编辑。文章展示内容在 `data/site.json` 的 `blogArticles`，草稿与草稿封面在 `.local`，均纳入完整备份。已展示文章的评论和一级回复按文章 ID 保存在当前浏览器，演示使用独立记录。导航已开通，Updates 可链接文章目录。 |
-| 博客画廊 | `public/blog-gallery.html` 沿用博客资料侧栏，侧栏下方按实际相册名称列出浏览入口。统一瀑布流每册预览最多八张，可进入完整相册及浏览大图。本机在总览新建相册，进入相册后批量添加照片，并可在大图中移动照片。编辑模式在总览删除相册，在册内删除照片，删除相册时将册内照片移到「未分组」。正式画廊存入本机项目，完整 ZIP 包含照片；旧浏览器相册可显式导入。相册默认私有，单独导出所选公开相册；公网画廊只读。 |
+| 博客画廊 | `public/blog-gallery.html` 沿用博客资料侧栏，侧栏下方按实际相册名称列出浏览入口。统一瀑布流每册预览最多八张，可进入完整相册及浏览大图。本机在总览新建相册，进入相册后批量添加照片，并可在大图中移动照片。编辑模式在总览删除相册，在册内删除照片，删除相册时将册内照片移到「未分组」。正式画廊存入本机项目，完整 ZIP 包含照片；旧浏览器相册可显式导入。相册默认私有，单独导出所选公开相册；公网画廊只读，封面与瀑布流使用导出时生成的 WebP 缩略图，大图使用原始文件。 |
 | 样式 | 页面内嵌 CSS 与共享 news.css、首页与编辑预览共享 updates.css、更新编辑／管理共享 updates-editor.css、自定义属性、Grid／Flex 和媒体查询 |
-| 顶部导航 | 主页、博客三页及探索六个入口共用 navigation.css／navigation.js。桌面沿用磨砂顶栏、下滑隐藏与上滑显示。820px 及以下显示菜单与主页图标，手指上滑时隐藏、下滑时显示；站内栏目从左侧滑出。探索由 build.mjs 生成版本化引用 |
+| 顶部导航 | 主页、课程笔记、博客三页及探索六个入口共用 navigation.css／navigation.js。桌面沿用磨砂顶栏、下滑隐藏与上滑显示。820px 及以下显示菜单与主页图标，手指上滑时隐藏、下滑时显示；站内栏目从左侧滑出。探索由 build.mjs 生成版本化引用 |
 | 交互 | 首页保留原内联交互；共享 `public/assets/js/profile.js` 管理资料、联系信息及本地附件的读取、保存和同步；`public/assets/js/about.js` 处理 About 格式编辑、安全渲染与首页收起／展开 |
 | 图标、字体 | 内联描边SVG；16个正式入口共用本地汉仪唐美人55W，涵盖导航、编辑器、卡牌与地图；已安装时直接使用本机字库，否则读取完整WOFF2；无远程字体请求，旧地图字库保留作历史资源 |
 | 数据 | `data/site.json` 保存资料、News、展示中的 Updates 和 `explore` 卡牌集合；附件独立保存至 `assets/uploads/`；草稿和自动备份在 Git 忽略的 `.local/`；旧 localStorage／IndexedDB 只用于用户主动迁移，不再写入内容；实际site.json、上传附件和.local被Git忽略，仓库只提供空白public/data/site.example.json |
 | 构建和依赖 | 首页／编辑页无需构建；探索模块独立使用src/explore/package.json（React19.2.0、Framer Motion12.23.24、esbuild0.25.12），构建产物已保存，浏览时无需安装依赖 |
-| 服务端 | Python 标准库 `server/server.py` 提供文件读写 API 和静态页面；仅电脑回环地址可写，局域网手机只读；无数据库、登录或 GitHub 上传 |
+| 服务端 | Python 标准库 `server/server.py` 提供文件读写与账号 API。查看账号从设置管理本人的账号名、密码和会话，编辑账号可管理网站内容。兼容无会话的本机回环编辑；ECS 反向代理和公网账号部署待验证。见 [账号与权限](AUTH.md) |
 | 版本管理 | Git，分支 `main`，已配置 GitHub 远程 `melon-art/homepage` |
 | 部署 | 域名 https://melatius.love/ 由阿里云 ECS 的 Nginx 提供服务，站点根目录为仓库的 public/。代码推送后由 ECS 快进到已核对的提交。公开内容更新通过 server/export_public.py 生成公开快照后单独发布，详见 STORAGE。GitHub Pages 工作流仍存在。 |
 
@@ -83,7 +84,7 @@ python server/server.py --port 8765
 | `.home-menu`、`.home-trigger` | 顶部 Home 悬停下拉；About 跳转 index.html，News 跳转 news.html，移出关闭；支持键盘与触屏 |
 | `.settings-link` | 主页右上角“设置”，跳转设置页 |
 | `#profile-form` | 个人资料、About、联系方式、简历四组；保存后返回主页 |
-| `.nav-item` | 探索广场通过共用目录启用explore.html；其余四个待开发栏目仅提示待更新 |
+| `.nav-item` | 共用目录启用课程笔记、个人博客和探索广场。研究方向与获奖保留待更新提示 |
 | `.profile`、`.portrait` | 资料文字和照片占位；可显示本机保存的图片，仓库没有真实照片 |
 | `.contacts` | 六个横排图标；名称提示、点击复制及空数据反馈 |
 | `.cv-area`、`.cv-button` | 浅金底、金色字、与照片同宽；无 PDF 时 `disabled`；有本机 PDF 时启用并下载该文件 |
@@ -126,11 +127,11 @@ News 保持文档流，随 About 高度自然上下移动，不预留展开高�
 
 `public/assets/js/news.js` 通过共享 `public/assets/js/file-store.js` 读取 `data/site.json` 的 news 列表。每条保留 `{id,date,body,createdAt,updatedAt,image,file}`，无标题；附件在文件中保存引用，读取后转换为 Blob 供原列表／表单使用。日期有效、正文纯文本≤2000字；图片 JPG／PNG／WebP≤5 MB，文件≤10 MB。图片仍左文右图，附件以原文件名下载，编辑时保留未改附件。
 
-首页仅显示最新三条，news.html 全量展示；列表数量限制不删除文件记录。新增／编辑保存成功才返回，`from=news` 保留原返回列表行为。服务端核对原 `updatedAt`，拒绝覆盖新版本或复活已删记录；删除需原确认、成功后才移除。错误保留表单和已存记录。BroadcastChannel／修订通知、pageshow／重新可见继续刷新列表。没有后台登录或自动公网发布。
+首页仅显示最新三条，news.html 全量展示；列表数量限制不删除文件记录。新增／编辑保存成功才返回，`from=news` 保留原返回列表行为。服务端核对原 `updatedAt`，拒绝覆盖新版本或复活已删记录；删除需原确认、成功后才移除。错误保留表单和已存记录。BroadcastChannel／修订通知、pageshow／重新可见继续刷新列表。编辑操作由本机服务校验权限，公开内容通过独立发布流程上线。
 
 ## Updates 数据与边界
 
-site-pages.js 是顶部导航和更新跳转的共用页面目录，登记板块、真实页面与可选锚点。当前 Home 的 About／News、个人博客文章目录、探索广场门户及美食地图有有效目标，其余三个栏目待建立。UPDATES-009允许所属板块为探索广场（activities）时选择门户（activities）或美食地图（food-map），旧记录ID保持不变，顶栏仍使用门户；两个空推荐页与瓜瓣READ／概念集不启用。新页面须同时登记前端目录与server.py的SECTION_PAGES／ANCHORS白名单，防止界面可选但保存失败。Updates 保存 pageId／anchorId，不允许直接填写任意 URL；首页点击中心图在当前标签页进入同一页面，编辑页测试跳转使用新标签页。选择地图不等于餐馆内容已完成。
+site-pages.js 是顶部导航和更新跳转的共用页面目录，登记板块、真实页面与可选锚点。当前 Home 的 About／News、个人博客文章目录、探索广场门户、美食地图及课程笔记主页面有有效目标，画廊仅供导航访问，研究方向和获奖待建立。UPDATES-009允许所属板块为探索广场（activities）时选择门户（activities）或美食地图（food-map），旧记录ID保持不变，顶栏仍使用门户；两个空推荐页与瓜瓣READ／概念集不启用。新页面须同时登记前端目录与server.py的SECTION_PAGES／ANCHORS白名单，防止界面可选但保存失败。Updates 保存 pageId／anchorId，不允许直接填写任意 URL；首页点击中心图在当前标签页进入同一页面，编辑页测试跳转使用新标签页。选择地图不等于餐馆内容已完成。
 
 updates-store.js 通过 file-store.js 使用本地文件，每条为 {id,date,sectionId,pageId,anchorId,body,imageAlt,image,status,createdAt,updatedAt}；文件中的图片为 {name,path,type,size} 引用，前端转换为 {name,blob}，保留现有组件接口。独立 id 支持同日多条，日期降序、同日创建时间降序；日期轴每个日期一个位置，当天多条在日期轴下方显示1、2、3小编号，点击或滚轮切换，默认最新一条为1。日期轴及编号滚轮先遍历当天条目，再平滑进入相邻自然日，空日保留原占位；预览区域滚轮不带动外页，包括节流中与内容边界。draft 不出现在主页；published 仅表示本机主页展示，需有效目标与正文，不表示公网发布。
 

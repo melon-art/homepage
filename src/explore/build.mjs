@@ -32,6 +32,7 @@ for(const [file,title] of Object.entries(pages)){
   <meta name="color-scheme" content="light">
   <meta name="description" content="探索广场：美食地图、瓜瓣READ、概念集。">
   <title>${title}</title>
+  <link rel="preload" href="assets/fonts/hy-tangmeiren-55w/HYTangMeiRen55W-core.woff2.bin" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="favicon.ico?v=melon-1" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=melon-1">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=melon-1">

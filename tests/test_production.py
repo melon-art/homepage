@@ -1,0 +1,61 @@
+from contextlib import closing
+from http.client import HTTPConnection
+import json
+from pathlib import Path
+import tempfile
+import threading
+import unittest
+
+from server.production import create_server
+
+
+class PublishedSiteTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        (root / 'public/data').mkdir(parents=True)
+        (root / 'public/data/site.published.json').write_text('{"revision":7,"canEdit":true}')
+        (root / 'public/settings.html').write_text('private')
+        (root / 'data').mkdir()
+        (root / 'data/site.json').write_text('{"revision":8}')
+        self.http = create_server(root / 'state/accounts.sqlite3', root, 0)
+        threading.Thread(target=self.http.serve_forever, daemon=True).start()
+        self.addCleanup(self.http.auth.close)
+        self.addCleanup(self.http.server_close)
+        self.addCleanup(self.http.shutdown)
+
+    def request(self, path, data=None, cookie='', **extra):
+        headers = {'Origin': 'https://melatius.love', 'Host': 'melatius.love',
+                   'X-Forwarded-Proto': 'https', 'Content-Type': 'application/json',
+                   'Cookie': cookie, **extra}
+        with closing(HTTPConnection('127.0.0.1', self.http.server_port, timeout=5)) as client:
+            client.request('POST' if data is not None else 'GET', path,
+                           None if data is None else json.dumps(data), headers)
+            response = client.getresponse()
+            return response.status, response.headers, response.read()
+
+    def test_only_snapshot_and_account_operations(self):
+        state = json.loads(self.request('/api/state', Host='localhost')[2])
+        self.assertEqual(state['revision'], 7)
+        self.assertIsNone(state['user'])
+        self.assertFalse(state['canEdit'])
+        self.assertEqual(self.request('/settings.html')[1]['Location'], '/login.html')
+        data = {'username': 'example', 'password': 'example123'}
+        self.assertEqual(self.request('/api/auth/register', data, Origin='')[0], 403)
+        self.assertEqual(self.request('/api/auth/register', data)[0], 201)
+        status, headers, _ = self.request('/api/auth/login', data)
+        self.assertEqual(status, 200)
+        for flag in ('Secure', 'HttpOnly', 'SameSite=Lax'):
+            self.assertIn(flag, headers['Set-Cookie'])
+        cookie = headers['Set-Cookie'].split(';')[0]
+        state = json.loads(self.request('/api/state', cookie=cookie)[2])
+        self.assertEqual(state['user']['role'], 'viewer')
+        self.assertFalse(state['canEditCourses'])
+        self.assertIsNone(state['token'])
+        self.assertEqual(self.request('/settings.html', cookie=cookie)[1]['Location'],
+                         '/account-settings.html')
+        self.assertEqual(self.request('/api/profile', {}, cookie)[0], 403)
+        self.assertEqual(self.request('/api/export', cookie=cookie)[0], 404)
+        self.assertEqual(self.request('/api/auth/logout', {}, cookie)[0], 200)
+        self.assertIsNone(json.loads(self.request('/api/auth/me', cookie=cookie)[2])['user'])

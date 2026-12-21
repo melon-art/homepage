@@ -205,8 +205,6 @@
       } catch (error) { if (typeof notify === "function") notify(error.message); return; }
       if (current !== generation) return;
       for (const [element, fallback] of defaults) element.textContent = profile[element.dataset.profileField] || fallback;
-      const wordmark = document.querySelector('.wordmark');
-      wordmark.setAttribute('aria-label', profile.englishName || 'Your Name，英文名待提供');
       portrait.classList.toggle('has-photo', Boolean(profile.photo));
       if (profile.photo) {
         const image = portrait.querySelector('img') || document.createElement('img');

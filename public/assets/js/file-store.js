@@ -6,7 +6,6 @@
   let channel;
   try { channel = new BroadcastChannel('academic-homepage.files.v1'); channel.onmessage = () => changed(false); } catch (_) { /* pageshow also refreshes */ }
   const localHost = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
-  const staticHost = ['melatius.love', 'www.melatius.love'].includes(location.hostname) || location.hostname.endsWith('.github.io');
   const endpoint = path => new URL(path, document.baseURI).href;
   function changed(broadcast = true) {
     listeners.forEach(listener => listener());
@@ -94,19 +93,20 @@
     if (failure) throw failure;
     if (mode !== 'static') state = await jsonRequest('api/state');
     if (mode === 'pending' && state.initialized) mode = 'file';
+    applyAccessState();
     return state;
   }
   async function assertWritable() {
     await ready;
     if (failure) throw failure;
-    if (!state.canEdit || mode === 'static') throw new Error('当前为只读预览，请在电脑上打开 http://127.0.0.1:' + (location.port || '8765') + '/ 进行编辑。');
+    if (!state.canEdit || mode === 'static') throw new Error('当前账号只有查看权限，编辑请使用编辑账号登录。');
     if (!state.initialized) throw new Error('请先在设置页备份并迁移旧数据，或确认使用空白文件开始。');
   }
   async function mutate(action, payload, initializing = false) {
     await ready;
     if (!initializing) await assertWritable();
     if (failure) throw failure;
-    if (!state.canEdit || mode === 'static') throw new Error('只能在电脑本机修改文件。');
+    if (!state.canEdit || mode === 'static') throw new Error('当前账号没有编辑权限。');
     state = await jsonRequest('api/' + action, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Homepage-Token': state.token }, body: JSON.stringify(payload) });
     mode = 'file'; changed();
     return state;
@@ -114,7 +114,7 @@
   const ready = (async () => {
     try {
       if (location.protocol === 'file:') throw new Error('文件保存需要本地服务，请双击 start-local.cmd 后打开 http://127.0.0.1:8765/ 。');
-      const response = staticHost ? { status: 404 } : await fetch(endpoint('api/state'), { cache: 'no-store' });
+      const response = await fetch(endpoint('api/state'), { cache: 'no-store', credentials: 'same-origin' });
       if (response.status === 404 || response.status === 405 || response.status === 501) {
         try { state = await jsonRequest('data/site.json'); }
         catch (error) { if (error.status !== 404) throw error; state = await jsonRequest('data/site.example.json'); }
@@ -129,9 +129,18 @@
       if (!state.initialized && state.canEdit && localHost) { legacy = await readLegacy(); mode = 'pending'; }
     } catch (error) { failure = error; mode = 'error'; }
   })();
+  function applyAccessState() {
+    document.body.dataset.storageReadonly = String(!state?.canEdit || !!failure);
+    document.body.dataset.accountViewer = String(state?.user?.role === 'viewer');
+    const viewerName = state?.user?.role === 'viewer' ? state.user.username : '';
+    if (document.body.dataset.viewerName !== viewerName) {
+      document.body.dataset.viewerName = viewerName;
+      document.dispatchEvent(new Event('site-viewer-change'));
+    }
+  }
   window.SiteStorage = {
     ready, refresh, assertWritable,
-    get mode() { return mode; }, get canEdit() { return !!state?.canEdit && !failure; },
+    get mode() { return mode; }, get isViewer() { return state?.user?.role === 'viewer'; }, get canEdit() { return !!state?.canEdit && !failure; },
     get initialized() { return !!state?.initialized; }, get profileVersion() { return state?.profileRevision; },
     get englishName() { return ((mode === 'pending' ? legacy?.profile : state?.profile)?.englishName || '').trim().slice(0, 80); },
     async profile({ hydrate = true } = {}) {
@@ -145,6 +154,16 @@
       return value;
     },
     async saveProfile(value, expected) { await mutate('profile', { value, expected }); return this.profile(); },
+    async saveCourse(value, expected) {
+      return (await mutate('course-notes', { value, expected })).courseNotes;
+    },
+    async generateCourseImage(prompt) {
+      await assertWritable();
+      const result = await jsonRequest('api/course-cover', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt })
+      });
+      return result.image;
+    },
     async blogAppearance() {
       const current = await refresh();
       return current.blogAppearance || { revision: 0, avatar: null, background: null };
@@ -194,9 +213,9 @@
   }
   function node(tag, content, className) { const value = document.createElement(tag); if (content) value.textContent = content; if (className) value.className = className; return value; }
   ready.then(() => {
-    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'assets/css/storage.css?v=1'; document.head.append(css);
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'assets/css/storage.css?v=3'; document.head.append(css);
     const readOnly = !state?.canEdit || !!failure;
-    document.body.dataset.storageReadonly = String(readOnly);
+    applyAccessState();
     const note = document.querySelector('#storage-note, #news-storage-note, .up-note');
     if (note) note.textContent = failure ? failure.message : readOnly ? '当前为只读预览。编辑请使用电脑的本机地址；内容来自本地文件。' : state.initialized ? '保存到本地项目文件，不上传 GitHub。修改后各设备重新打开页面即可读取。' : '先备份并迁移当前浏览器的数据，再开始文件保存。原浏览器数据会保留。';
     if (failure || !state?.initialized) {

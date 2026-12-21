@@ -7,7 +7,7 @@
   const sections = [
     { id: 'home', label: 'Home', primary: 'about' },
     { id: 'research', label: '研究方向', primary: 'research' },
-    { id: 'coursework', label: '课程作业', primary: 'coursework' },
+    { id: 'coursework', label: '课程笔记', primary: 'coursework' },
     // Keep existing IDs so locally saved Updates drafts retain their sections.
     { id: 'hobbies', label: '个人博客', primary: 'hobbies', menu: ['hobbies', 'blog-gallery'] },
     { id: 'awards', label: '获奖', primary: 'awards' },
@@ -21,7 +21,9 @@
     { id: 'news', sectionId: 'home', label: 'News · 全部新闻', href: 'news.html', anchors: [] },
     { id: 'hobbies', sectionId: 'hobbies', label: '文章', href: 'blog.html', anchors: [] },
     { id: 'blog-gallery', sectionId: 'hobbies', label: '画廊', href: 'blog-gallery.html', anchors: [], updates: false },
-    ...sections.slice(1).filter(section => section.id !== 'hobbies').map(section => ({ id: section.id, sectionId: section.id, label: section.label, href: section.id === 'activities' ? 'explore.html' : '', anchors: [] })),
+    // Sample notes are available for browsing only.
+    { id: 'coursework', sectionId: 'coursework', label: '课程笔记', href: 'course-notes.html', anchors: [] },
+    ...sections.slice(1).filter(section => section.id !== 'hobbies' && section.id !== 'coursework').map(section => ({ id: section.id, sectionId: section.id, label: section.label, href: section.id === 'activities' ? 'explore.html' : '', anchors: [] })),
     { id: 'food-map', sectionId: 'activities', label: '美食地图', href: 'food-map.html', anchors: [] }
   ];
   function resolve(pageId, anchorId = '') {

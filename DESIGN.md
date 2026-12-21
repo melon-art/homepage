@@ -91,16 +91,31 @@ components:
     rounded: "18px * card-ratio"
     content: "all 18 cards: own name, description, temporary page screenshot"
     motion: "2x pointer foil travel, +/-12deg sweep and variable light strength under copy; static in reduced motion"
+  destination-picker:
+    title: "Choose a Destination"
+    width: "min(86vw,112svh,1060px), 92vw through 700px"
+    background: "explore/assets/mist.webp"
+    radius: "12px"
+    controls: "44px arrows, gold selection, 220ms fade unless reduced motion"
   explore-backdrop:
     textColor: "{colors.explore-display}"
     typography: "{typography.explore-display}"
     width: "95vw"
     heightScale: "previous approved height * .75"
+  course-notes:
+    files: "500px upload dialog and 1100px preview, full screen on phones, original download at top right"
+    reader: "820px reading column with course cover, title, summary and numbered materials"
+    details: "520px dialog with course overview, materials list and inline editing for local administrators"
+    layout: "Blog sidebar with semester index, four books per row, two on phones"
+    cover: "3:4 cloth binding, paper edges and subject line art. Chinese titles end and English subtitles start at shared positions (28% title row, 23% at widths up to 145px)."
+    editor: "670px dialog with live preview and a 44px minimum control height"
+    typography: "{typography.label}"
   blog-profile:
     directorySidebar: "sticky above 820px, 16px below navigation, independently scrolls when taller than the available viewport"
     layout: "114px background band, 96px circular avatar with soft shadow, adjustable cover crop"
     backgroundColor: "{colors.gold-soft}"
   navigation-shell:
+    viewerIdentity: "Viewer account name beside the site wordmark, slightly lowered, 12px #6b737c, one line"
     mobile: "64px scroll-direction bar through 820px; 26.4px icons with 13px side padding; left drawer, 280ms entry, warm-gold Contents heading"
     backgroundColor: "rgba(248,249,250,.76)"
     backdropFilter: "blur(20px) saturate(140%)"

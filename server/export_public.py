@@ -6,6 +6,7 @@ This command never uploads files or changes the local content store.
 import argparse
 import copy
 import hashlib
+from io import BytesIO
 import json
 from pathlib import Path
 import re
@@ -21,7 +22,7 @@ def export_public(root=ROOT):
     if site.get('schemaVersion') != 1 or not site.get('initialized'):
         raise ValueError('请先在本机完成资料保存，未导出空白或无效数据。')
     keys = ('schemaVersion', 'revision', 'initialized', 'profileRevision',
-            'profile', 'news', 'updates', 'explore', 'blogAppearance', 'blogArticles')
+            'profile', 'news', 'updates', 'explore', 'blogAppearance', 'blogArticles', 'courseNotes')
     snapshot = {key: copy.deepcopy(site[key]) for key in keys if key in site}
     snapshot['updates'] = [x for x in snapshot.get('updates', [])
                            if x.get('status') == 'published']
@@ -80,7 +81,7 @@ def export_gallery(root=ROOT):
     albums = [{'id': album['id'], 'name': album['name']}
               for album in gallery['albums'] if album.get('public') is True and album['id'] != 'unfiled']
     selected = {album['id'] for album in albums}
-    photos, assets = [], {}
+    photos, assets, previews = [], {}, {}
     originals = root / '.local/gallery-uploads'
     for photo in gallery['photos']:
         if photo['albumId'] not in selected:
@@ -99,6 +100,11 @@ def export_gallery(root=ROOT):
         assets[filename] = content
         photos.append({key: photo[key] for key in ('id', 'albumId', 'width', 'height')})
         photos[-1]['image'] = {'name': image['name'], 'path': f'assets/gallery-published/{filename}'}
+        if filename not in previews:
+            previews[filename] = gallery_preview(content)
+        preview_name, preview = previews[filename]
+        assets[preview_name] = preview
+        photos[-1]['thumbnail'] = f'assets/gallery-published/{preview_name}'
     snapshot = {'albums': albums, 'photos': photos}
     output = root / 'public/data/gallery.published.json'
     target = root / 'public/assets/gallery-published'
@@ -119,6 +125,24 @@ def export_gallery(root=ROOT):
             old.unlink()
     print(f'画廊快照：{len(albums)} 本相册、{len(photos)} 张照片，等待部署。')
     return snapshot
+
+
+def gallery_preview(content):
+    try:
+        from PIL import Image, ImageOps
+    except ImportError as error:
+        raise RuntimeError('请先安装画廊导出依赖：python -m pip install -r server/requirements-export.txt') from error
+
+    with Image.open(BytesIO(content)) as original:
+        original.draft('RGB', (768, 768))
+        preview = ImageOps.exif_transpose(original)
+    preview.thumbnail((768, 768), Image.Resampling.LANCZOS)
+    has_alpha = 'A' in preview.getbands() or 'transparency' in preview.info
+    preview = preview.convert('RGBA' if has_alpha else 'RGB')
+    buffer = BytesIO()
+    preview.save(buffer, 'WEBP', quality=78, method=6)
+    data = buffer.getvalue()
+    return f'{hashlib.sha256(data).hexdigest()}.webp', data
 
 
 if __name__ == '__main__':

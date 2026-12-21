@@ -14,7 +14,7 @@ FILE-001，2026-11-04。只在电脑本地保存，不执行Git提交或上传Gi
 
 在原浏览器打开本机 `http://127.0.0.1:8765/blog-gallery.html`。已有照片可点「导入旧相册」，从原浏览器复制到项目。数据存入 `data/site.json` 的 `blogGallery`，原图保存在 `.local/gallery-uploads/`，并随完整 ZIP 备份。导入相册和新建相册默认私有。
 
-进入相册点「设为公开」，再执行 `python server/export_public.py --gallery-only`。它仅更新 `public/data/gallery.published.json` 和 `public/assets/gallery-published/`，现有首页、文章和资料快照独立。核对选中的相册和图片后，提交公开文件到 GitHub 并部署到阿里云 ECS。撤下相册也需重新导出和部署。已发布照片可能仍在 Git 历史或访客缓存中。
+在本机先安装导出依赖 `python -m pip install -r server/requirements-export.txt`，随后进入相册点「设为公开」，再执行 `python server/export_public.py --gallery-only`。导出同时生成长边不超过 768 像素的 WebP 缩略图，保留原图；首次安装依赖只需执行一次。它仅更新 `public/data/gallery.published.json` 和 `public/assets/gallery-published/`，现有首页、文章和资料快照独立。核对选中的相册和图片后，提交公开文件到 GitHub 并部署到阿里云 ECS。撤下相册也需重新导出和部署。已发布照片可能仍在 Git 历史或访客缓存中。
 
 ## 日常使用
 
@@ -61,3 +61,23 @@ JSON附件结构为 `{name,path,type,size}`，正文不内嵌图片编码。前�
 ## 验证与范围
 
 `python -m unittest discover -s tests -p test_storage.py -v`使用临时目录，覆盖迁移、文件、版本冲突、磁盘失败／日志恢复和HTTP边界。浏览器样例检查还覆盖原数据库保留、各表单保存、备份ZIP、跨浏览器及手机只读、断网后输入保留。真实浏览器的首次迁移状态仍须看设置页，手机硬件可达性与公网部署另行验收。
+
+## 课程科目与封面
+
+删除科目时校验同一目录的版本、科目编号和学期。新增科目直接移除记录，示例另将固定编号记入 `courseNotes.deletedSamples`，防止静态示例在重载或导出后重新出现。历史备份和上传文件不做物理清理。
+
+本地生成器沿用 `figure`、`color` 和 `variant`，新增可选的 `lineArt`。其中 `overlay` 为空串或图案编号，`density` 为 1 至 3 的整数，`angle` 为 −180 至 180 的整数角度。未指定该对象时保留已有参数，旧书封按原规则绘制。无需保存 SVG 源码或图片附件。
+
+`data/site.json` 的 `courseNotes` 保存目录版本 `revision` 和已变更或新增的科目 `courses`。示例用固定编号覆盖，新增编号由服务端分配。标题最多 32 字，英文名最多 100 字。保存校验目录版本，冲突时保留表单。自定义线稿只存样式参数，AI 插图保存为不超过 5 MB 的 WebP，引用 `assets/uploads/` 并纳入完整 ZIP 和手动公开快照。提示词不写入站点或快照。科目更名后不再沿用与其名称不匹配的示例正文。
+
+课程概述 `overview` 和资料清单 `materials` 是每门课的可选纯文本字段，各最多 5000 字符。概述保留换行，清单按非空行展示。没有字段的旧记录显示空态，编辑书封时省略字段会保留原文，明确保存空字符串可清空。两项随课程进入备份和手动导出的公开快照。
+
+## 课程文件与预览
+
+在本机登录管理员账号，进入对应课程，点击「添加资料」选择文件并填写展示名称。已有文字条目可直接点「关联文件」。每次添加一份，单个原件上限 50 MB，支持 PDF、JPG／JPEG、PNG、DOC／DOCX 和 PPT／PPTX。请只上传可信且允许读者下载的资料。原件会保留批注、修订和文件属性等信息。
+
+`courseNotes.courses[].files` 保存编号、展示名称、原件 `file` 和可选的 `preview`。同名文字行与文件合并展示一次，其他文件按添加顺序排列。修改文字清单不会删除附件。移除文件需要确认，原文字行仍在，历史备份和本机附件不物理删除。添加和移除沿用课程版本检查和本机管理员校验。
+
+图片和 PDF 直接读取原件。Word、PowerPoint 在添加时通过本地 LibreOffice（PATH 中的 soffice）或 Windows 桌面版 Office 生成 PDF 预览。转换超时、失败或预览超过 100 MB 时不保存该条目。浏览器使用随站点保存的 PDF.js 5.6.205，文件和许可在 `public/assets/js/pdfjs-5.6.205/`。PDF 以画布显示，动画、嵌入媒体和文档交互需下载后查看。
+
+发布时先核对课程附件的公开范围，再按本站流程运行 `python server/export_public.py`。检查 `public/data/site.published.json`、`public/assets/published/` 中的原件和预览，连同课程前端和 PDF.js 目录一起部署。Office 原件使用 .bin 保存，下载按钮按原文件名恢复扩展名。读者无需安装 Office。生产站点用同源静态资源即可预览和下载，仍仅允许本机管理员上传。移除公开资料后需重新导出并部署，已下载的副本无法撤回。

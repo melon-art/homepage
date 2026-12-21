@@ -14,6 +14,7 @@ import zipfile
 from http.server import ThreadingHTTPServer
 
 from server.export_public import export_gallery
+from server.auth import AuthStore
 from server.server import Store, Handler, Problem, atomic_json
 
 PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jCZYAAAAASUVORK5CYII='
@@ -28,6 +29,19 @@ class StorageTests(unittest.TestCase):
     def tearDown(self):
         self.store.process_lock.close()
         self.temp.cleanup()
+
+    def test_account_roles_and_sessions(self):
+        auth = AuthStore(self.root / '.local/accounts.sqlite3')
+        viewer = auth.create_user('viewer_one', 'a-secure-password1', 'viewer')
+        editor = auth.create_user('editor_one', 'another-secure-password1', 'editor')
+        self.assertEqual(auth.authenticate('viewer_one', 'a-secure-password1')['role'], 'viewer')
+        self.assertEqual(auth.authenticate('editor_one', 'another-secure-password1')['role'], 'editor')
+        self.assertIsNone(auth.authenticate('viewer_one', 'wrong-password'))
+        token = auth.start_session(editor['id'])
+        self.assertEqual(auth.user_for_token(token)['role'], 'editor')
+        auth.delete_session(token)
+        self.assertIsNone(auth.user_for_token(token))
+        auth.close()
 
     def initialize(self):
         self.store.mutate('initialize', {'expectedRevision': 0})
@@ -219,11 +233,15 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(snapshot['albums'], [dict(id='private', name='Private album')])
         image = self.root / 'public' / snapshot['photos'][0]['image']['path']
         self.assertEqual(image.read_bytes(), self.store.asset_path(image_url, gallery=True).read_bytes())
+        thumbnail = self.root / 'public' / snapshot['photos'][0]['thumbnail']
+        self.assertEqual(thumbnail.suffix, '.webp')
+        self.assertEqual(thumbnail.read_bytes()[8:12], b'WEBP')
         save('delete-album', 3, id='private')
         self.assertEqual(save('import-album', 4, id='private', name='Private album')['albums'], [])
         self.assertEqual(self.store.state(True)['blogGallery']['photos'][0]['albumId'], 'unfiled')
         self.assertEqual(export_gallery(self.root), dict(albums=[], photos=[]))
         self.assertFalse(image.exists())
+        self.assertFalse(thumbnail.exists())
 
     def test_http_rejects_cross_origin_remote_write_and_private_files(self):
         self.initialize()

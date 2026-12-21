@@ -1,5 +1,27 @@
 /* The surface floats; its shell keeps the original header space in the page. */
 :root { --navigation-bg:rgb(248 249 250 / .76); }
+.site-header .home-trigger::after {
+  content:"";
+  display:inline-block;
+  box-sizing:content-box;
+  width:6px;
+  height:6px;
+  margin:0 2px 3px 8px;
+  border:solid currentColor;
+  border-width:0 1.5px 1.5px 0;
+  transform:rotate(45deg);
+}
+.site-header .home-trigger[aria-expanded="true"]::after { transform:translateY(3px) rotate(225deg); }
+.site-header .home-toggle {
+  position:absolute;
+  inset-inline-end:0;
+  top:50%;
+  width:28px;
+  margin:0;
+  transform:translateY(-50%);
+}
+.site-header .home-menu:has(.home-toggle:hover) .home-trigger::after { color:var(--gold); }
+.site-header .home-toggle svg { display:none; }
 .navigation-shell { position:relative; z-index:100; flex-shrink:0; }
 .navigation-surface { background:#f8f9fa; }
 .navigation-shell.is-ready { height:var(--navigation-height); }
@@ -16,6 +38,32 @@
 }
 .navigation-shell.is-ready .site-header { width:min(1480px,calc(100% - 96px)); margin-inline:auto; }
 .navigation-shell .site-header { min-height:69px; }
+.navigation-identity { display:flex; align-items:center; gap:8px; width:fit-content; min-width:0; max-width:100%; }
+.navigation-identity > .wordmark { flex:none; max-width:100%; }
+.navigation-account-name {
+  display:block;
+  overflow:hidden;
+  min-width:0;
+  max-width:8rem;
+  color:#6b737c;
+  font:400 .75rem/1.25 var(--font-site);
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  transform:translateY(.4em);
+}
+.navigation-identity[hidden], .navigation-account-name[hidden] { display:none; }
+.mobile-navigation-identity { margin-inline:8px auto; }
+.mobile-navigation-bar .mobile-navigation-icon { flex-shrink:0; }
+.mobile-navigation-wordmark {
+  display:block;
+  overflow:hidden;
+  flex-shrink:0;
+  max-width:65%;
+  color:#242b34;
+  font:700 1.25rem/1.2 var(--font-site);
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
 .navigation-shell .site-header :is(.nav-current,.nav-item,.settings-link) { font-weight:600; }
 .navigation-shell.is-hidden .navigation-surface { transform:translateY(calc(-100% - 12px)); pointer-events:none; }
 .navigation-shell.is-hidden:not(:focus-within) .navigation-surface { visibility:hidden; transition:transform 440ms cubic-bezier(.22,.61,.36,1),visibility 0s 440ms; }

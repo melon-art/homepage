@@ -18,18 +18,15 @@ function ReadArt(){return <div className="read-art" aria-hidden="true"><div clas
 function ConceptArt(){return <svg className="concept-art" viewBox="0 0 300 290" aria-hidden="true"><g className="concept-links"><path d="M65 55 218 71 158 206 65 55M65 55 49 204 158 206M49 204 218 71"/><circle cx="144" cy="140" r="87"/></g><g className="concept-nodes"><circle cx="65" cy="55" r="24"/><circle cx="218" cy="71" r="22"/><circle cx="158" cy="206" r="28"/><circle cx="49" cy="204" r="16"/></g><g className="concept-letters"><text x="65" y="62">A</text><text x="218" y="78">B</text><text x="158" y="216">?</text><text x="49" y="210">C</text></g></svg>}
 function CoverArt({kind}){return kind==='food'?<MapArt/>:kind==='read'?<ReadArt/>:<ConceptArt/>}
 
-function readEnglishName(){return SiteStorage.englishName||'Your Name'}
-
 function Header({navigate}){
   const navigationShell=useRef();
   useEffect(()=>window.SiteNavigation?.attach(navigationShell.current),[]);
-  const [notice,setNotice]=useState(''),[open,setOpen]=useState(false),[englishName,setEnglishName]=useState(readEnglishName),menu=useRef(),trigger=useRef();
-  useEffect(()=>{const refresh=()=>SiteStorage.refresh().then(()=>setEnglishName(readEnglishName())).catch(()=>{});SiteStorage.ready.then(()=>setEnglishName(readEnglishName()));addEventListener('pageshow',refresh);addEventListener('site-content-changed',refresh);return()=>{removeEventListener('pageshow',refresh);removeEventListener('site-content-changed',refresh)}},[]);
+  const [notice,setNotice]=useState(''),[open,setOpen]=useState(false),menu=useRef(),trigger=useRef();
   useEffect(()=>{if(!notice)return;const timer=setTimeout(()=>setNotice(''),2200);return()=>clearTimeout(timer)},[notice]);
   useEffect(()=>{if(!open)return;const outside=event=>{if(!menu.current?.contains(event.target))setOpen(false)};document.addEventListener('pointerdown',outside);return()=>document.removeEventListener('pointerdown',outside)},[open]);
   const close=()=>{setOpen(false);trigger.current?.focus()};
   return <div className="navigation-shell" data-site-navigation ref={navigationShell}><div className="navigation-surface"><header className="site-header">
-    <a className="wordmark" href={SitePages.resolve('about')} aria-label={englishName}>{englishName}</a>
+    <div className="navigation-identity"><a className="wordmark" href={SitePages.resolve('about')}>Zijian Guo</a><span className="navigation-account-name" hidden /></div>
     <div className="navigation-wrap">
       <nav aria-label="主导航">
         <div className={'home-menu'+(open?' is-open':'')} ref={menu} onPointerEnter={event=>{if(event.pointerType==='mouse')setOpen(true)}} onPointerLeave={event=>{if(event.pointerType==='mouse')setOpen(false)}} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))setOpen(false)}} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();close()}}}>
@@ -191,6 +188,57 @@ function Deck({navigate,sections}){
   </motion.main>
 }
 
+function DestinationPicker({sections}) {
+  const [id,select]=useState(sections[0].id);
+  const current=sections.find(s=>s.id===id)||sections[0];
+  const index=sections.indexOf(current);
+  const imageFor=s=>s.image?.path || 'explore/assets/'+s.id+'-scene.webp';
+  function fallback(event){
+    const image=event.currentTarget;
+    if(image.dataset.fallback){
+      image.alt=image.dataset.name;
+      return;
+    }
+    image.dataset.fallback='true';
+    image.src='explore/assets/'+image.dataset.id+'-scene.webp';
+  }
+  function step(delta,group){
+    const i=wrap(index+delta,sections.length);
+    select(sections[i].id);
+    group?.querySelectorAll('button')[i].focus();
+  }
+  function key(event){
+    const delta={ArrowLeft:-1,ArrowRight:1,Home:-index,End:sections.length-1-index}[event.key];
+    if(delta===undefined)return;
+    event.preventDefault();
+    step(delta,event.target.closest('[role="group"]'));
+  }
+  function arrow(delta){
+    return sections.length>1 && <button type="button" className={delta<0?'prev':'next'}
+      aria-label={delta<0?'上一个板块':'下一个板块'} onClick={()=>step(delta)}><span/></button>;
+  }
+  function choices(thumb){
+    return <div role="group" className={thumb?'scenes':'places'} aria-label={thumb?'全部预览':'选择板块'}>
+      {sections.map(s=><button type="button" key={s.id} aria-label={s.name} aria-pressed={s===current}
+        onClick={()=>select(s.id)}>{thumb?<img key={imageFor(s)} data-id={s.id} data-name={s.name} onError={fallback} src={imageFor(s)} alt=""/>:s.name}</button>)}
+    </div>;
+  }
+  return <main className="picker" onKeyDown={key}>
+    <h1 lang="en">Choose a Destination</h1>
+    {choices(false)}
+    <div className="panorama">
+      <a href={current.file} aria-label={'进入'+current.name}>
+        <img key={imageFor(current)} data-id={current.id} data-name={current.name} onError={fallback} src={imageFor(current)} alt="" draggable="false"/>
+      </a>
+      {arrow(-1)}{arrow(1)}
+    </div>
+    <div className="place-name">
+      {arrow(-1)}<a aria-live="polite" href={current.file}>{current.name}</a>{arrow(1)}
+    </div>
+    {choices(true)}
+  </main>;
+}
+
 function Destination({section,navigate}){const reduced=useReducedMotion();useEffect(()=>{document.title=section.name+' · 探索广场'},[section]);return <motion.main className={'destination '+section.kind} initial={{opacity:0,y:reduced?0:14}} animate={{opacity:1,y:0}} exit={{opacity:0,y:reduced?0:-12}} transition={{duration:reduced?0:.22}}><a className="return-link" href="explore.html" onClick={navigate}>← 返回探索广场</a><div className="destination-grid"><div className="destination-copy"><p className="destination-tag">{section.english}</p><h1>{section.name}</h1><p className="destination-description">{section.description}</p><div className="empty-note"><span className="empty-dot"/>内容待添加</div><p className="destination-disclosure">这个板块的内容尚未添加。</p></div><div className="destination-cover"><h2>{section.name}</h2><CoverArt kind={section.kind}/><p>{section.tag}</p></div></div></motion.main>}
 
 function App(){
@@ -205,6 +253,7 @@ function App(){
   },[]);
   useEffect(()=>{const pop=()=>setPath(location.pathname);addEventListener('popstate',pop);return()=>removeEventListener('popstate',pop)},[]);
   const section=sections?.find(item=>path.endsWith('/'+item.file)),isDeck=path.endsWith('/explore.html'),hasCards=!!sections?.length;
+  const wheel=isDeck && new URLSearchParams(location.search).get('view')==='wheel';
   const isFoodMap=section?.id==='food';
   const foodRecommendation=path.endsWith('/food-map-darongcheng.html')?'darongcheng':path.endsWith('/food-map-wudaokou.html')?'wudaokou':null;
   const isFoodRecommendation=!!foodRecommendation;
@@ -215,6 +264,6 @@ function App(){
     if(url.origin!==location.origin||!allowed)return;
     event.preventDefault();history.pushState(null,'',url.pathname+url.search+url.hash);setPath(url.pathname);scrollTo({top:0,behavior:'instant'});
   }
-  return <MotionConfig reducedMotion="user"><div className={'page-shell'+(isDeck&&hasCards?' is-wheel':'')+(isFoodMap?' is-food-map':'')+(isFoodMap||isFoodRecommendation?' is-food-editorial':'')}><Header navigate={navigate}/>{loadError&&sections&&<p className="explore-load-status" role="status">{loadError}</p>}<AnimatePresence mode="wait" initial={!reduced}>{!sections?<main key="loading" className="explore-empty" role="status"><p>{loadError||'正在读取探索广场…'}</p></main>:isFoodRecommendation?<FoodRecommendations key={foodRecommendation+'-recommendations'} regionId={foodRecommendation}/>:isFoodMap?<FoodMap key="food-map-preview"/>:section?<Destination key={section.id} section={section} navigate={navigate}/>:isDeck&&hasCards?<Deck key={'deck:'+sections.map(item=>item.id).join('-')} sections={sections} navigate={navigate}/>:<main key="empty" className="explore-empty"><h1>{isDeck?'探索广场':'该板块已移除'}</h1><p>{isDeck?'暂无探索板块。':'可以返回探索广场浏览其他板块。'}</p><a href={isDeck?'index.html':'explore.html'}>{isDeck?'返回主页':'返回探索广场'}</a></main>}</AnimatePresence></div></MotionConfig>
+  return <MotionConfig reducedMotion="user"><div className={'page-shell'+(isDeck&&hasCards?(wheel?' is-wheel':' is-picker'):'')+(isFoodMap?' is-food-map':'')+(isFoodMap||isFoodRecommendation?' is-food-editorial':'')}><Header navigate={navigate}/>{loadError&&sections&&<p className="explore-load-status" role="status">{loadError}</p>}<AnimatePresence mode="wait" initial={!reduced}>{!sections?<main key="loading" className="explore-empty" role="status"><p>{loadError||'正在读取探索广场…'}</p></main>:isFoodRecommendation?<FoodRecommendations key={foodRecommendation+'-recommendations'} regionId={foodRecommendation}/>:isFoodMap?<FoodMap key="food-map-preview"/>:section?<Destination key={section.id} section={section} navigate={navigate}/>:isDeck&&hasCards&&!wheel?<DestinationPicker key="picker" sections={sections}/>:isDeck&&hasCards?<Deck key={'deck:'+sections.map(item=>item.id).join('-')} sections={sections} navigate={navigate}/>:<main key="empty" className="explore-empty"><h1>{isDeck?'探索广场':'该板块已移除'}</h1><p>{isDeck?'暂无探索板块。':'可以返回探索广场浏览其他板块。'}</p><a href={isDeck?'index.html':'explore.html'}>{isDeck?'返回主页':'返回探索广场'}</a></main>}</AnimatePresence></div></MotionConfig>
 }
 createRoot(document.querySelector('#root')).render(<App/>);

@@ -5,18 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="个人学术主页视觉预览，个人资料待补充。">
   <title>个人学术主页 · 视觉预览</title>
+  <link rel="preload" href="assets/fonts/hy-tangmeiren-55w/HYTangMeiRen55W-core.woff2.bin" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/css/typography.css?v=84fce611a0a4">
   <link rel="icon" href="favicon.ico?v=melon-1" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=melon-1">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=melon-1">
-  <script src="assets/js/file-store.js?v=a3c3857d0830" defer></script>
+  <script src="assets/js/file-store.js?v=24b70546dbe1" defer></script>
   <script src="assets/js/about.js?v=4efae92768a9" defer></script>
-  <script src="assets/js/profile.js?v=9f1b087614c3" defer></script>
+  <script src="assets/js/profile.js?v=1c1bf2b04059" defer></script>
   <link rel="stylesheet" href="assets/css/news.css?v=016d5d863111">
-  <link rel="stylesheet" href="assets/css/navigation.css?v=bd84f28f1329">
+  <link rel="stylesheet" href="assets/css/navigation.css?v=d44ca97a7bbe">
   <script src="assets/js/news.js?v=file-1" defer></script>
   <link rel="stylesheet" href="assets/css/updates.css?v=7">
-  <script src="assets/js/site-pages.js?v=51f133305a47" defer></script>
-  <script src="assets/js/navigation.js?v=69705660774b" defer></script>
+  <script src="assets/js/site-pages.js?v=4c2243e85101" defer></script>
+  <script src="assets/js/navigation.js?v=8ed4d66681eb" defer></script>
   <script src="assets/js/updates-store.js?v=2c781e24e3fd" defer></script>
   <script src="assets/js/updates-view.js?v=5" defer></script>
   <script src="assets/js/updates.js?v=3" defer></script>
@@ -164,12 +166,12 @@
     @media (max-width: 360px) { nav { gap: 2px; } .nav-current, .nav-item, .settings-link { padding-inline: 8px; } .contacts { gap: 7px; } }
     @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .toast, .nav-label::after { transition: none; } }
   </style>
-  <link rel="stylesheet" href="assets/css/typography.css?v=84fce611a0a4">
+
 </head>
 <body>
   <div class="page">
     <div class="navigation-shell" data-site-navigation><div class="navigation-surface"><header class="site-header">
-      <a class="wordmark" href="#about-title" data-profile-field="englishName" aria-label="Your Name，英文名待提供">Your Name</a>
+      <div class="navigation-identity"><a class="wordmark" href="#about-title">Zijian Guo</a><span class="navigation-account-name" hidden></span></div>
       <div class="navigation-wrap">
         <nav aria-label="主导航">
           <div class="home-menu">
@@ -182,7 +184,7 @@
             </div>
           </div>
           <button class="nav-item" data-section-id="research" type="button" aria-disabled="true" aria-label="研究方向，待更新"><span class="nav-label">研究方向</span></button>
-          <button class="nav-item" data-section-id="coursework" type="button" aria-disabled="true" aria-label="课程作业，待更新"><span class="nav-label">课程作业</span></button>
+          <button class="nav-item" data-section-id="coursework" type="button" aria-disabled="true" aria-label="课程笔记，待更新"><span class="nav-label">课程笔记</span></button>
           <div class="home-menu" data-blog-menu><button class="nav-item" data-section-id="hobbies" type="button" aria-disabled="true" aria-label="个人博客，待更新"><span class="nav-label">个人博客</span></button></div>
           <button class="nav-item" data-section-id="awards" type="button" aria-disabled="true" aria-label="获奖，待更新"><span class="nav-label">获奖</span></button>
           <button class="nav-item" data-section-id="activities" type="button" aria-disabled="true" aria-label="探索广场，待更新"><span class="nav-label">探索广场</span></button>

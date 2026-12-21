@@ -99,9 +99,6 @@ document.querySelectorAll('.contact-button').forEach((button, index) => {
       const appearance = site.blogAppearance;
       const nickname = typeof appearance?.nickname === 'string' ? appearance.nickname.trim() : '';
       document.getElementById('blog-nickname').textContent = nickname || name || englishName || '昵称待提供';
-      const wordmark = document.querySelector('.wordmark');
-      wordmark.textContent = englishName || 'Your Name';
-      wordmark.setAttribute('aria-label', englishName || 'Your Name，英文名待提供');
       avatarPlaceholder.hidden = Boolean(renderImage(avatar, appearance?.avatar));
       document.querySelector('.blog-avatar').setAttribute('aria-label', imagePath(appearance?.avatar) ? (nickname || name || englishName || '个人') + '的博客头像' : '头像待提供');
       renderImage(background, appearance?.background);

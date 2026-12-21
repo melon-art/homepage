@@ -62,3 +62,55 @@ html.wheel-open{overflow:hidden;scrollbar-gutter:auto}
 .explore-load-status{color:var(--gold);margin:8px 0}
 .wheel-caption h2{overflow-wrap:anywhere}
 .wheel-caption p{overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+
+.page-shell.is-picker{width:100%;padding:0}
+.picker{
+ --ink-scene:oklch(36% .035 74);--accent:#866b35;--wash:rgb(255 254 249/.69);
+ --frame:min(86vw,112svh,1060px);--curve:12px;--lift:0 8px 24px rgb(78 61 31/.14);
+ min-height:calc(100svh - var(--site-navigation-height,69px));
+ display:flex;flex-direction:column;align-items:center;justify-content:center;
+ background:#f8f5ed url(assets/mist.webp) center/100% 100% no-repeat;
+ padding:clamp(18px,3svh,44px) 0;color:var(--ink-scene);font-family:var(--font-site)
+}
+.picker h1{margin:0 0 2svh;font:600 clamp(30px,min(5.1vw,7.4svh),82px)/1.15 var(--font-site);letter-spacing:.015em;text-align:center}
+.picker button,.picker a{color:inherit;font:inherit;text-decoration:none;cursor:pointer;border:0;padding:0;background:none;display:grid;place-items:center;min-width:0}
+.picker :is(button,a):focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.places,.scenes,.place-name{display:flex;justify-content:center;align-items:center}
+.places{width:var(--frame);border:1.5px solid var(--accent);border-radius:99px;background:var(--wash);margin-bottom:clamp(18px,4svh,46px);font-size:clamp(16px,2.6svh,24px)}
+.places button{flex:1;min-height:clamp(44px,6svh,62px);border-radius:99px;overflow-wrap:anywhere}
+.places [aria-pressed=true]{background:white;box-shadow:var(--lift);font-weight:600;color:var(--accent)}
+.panorama,.scenes{width:calc(var(--frame)*.94);border-radius:var(--curve)}
+.panorama{position:relative;box-shadow:var(--lift);background:#eee7dc;height:min(41svh,35vw,420px)}
+.panorama a,.picker img{width:100%;height:100%;border-radius:inherit;object-fit:cover;display:block}
+.panorama img{object-position:32% center}
+.panorama a[href*="concepts"] img,.panorama a[href*="guaban"] img{object-position:75% center}
+.panorama button,.place-name button{width:44px;height:44px;border-radius:50%}
+.panorama button{position:absolute;top:50%;transform:translateY(-50%);background:var(--wash)}
+.panorama .prev{left:2%}.panorama .next{right:2%}
+.picker .prev span,.picker .next span{width:12px;height:12px;border:solid currentColor;border-width:2px 2px 0 0;transform:translateX(-2px) rotate(45deg)}
+.picker .prev span{transform:translateX(2px) rotate(-135deg)}
+.place-name{font-size:clamp(22px,3.2svh,32px);gap:12px;min-height:clamp(56px,8svh,88px);letter-spacing:.07em}
+.place-name a{min-height:44px;max-width:60vw;overflow-wrap:anywhere}
+.picker .place-name span{background:currentColor;border:none;clip-path:polygon(0 0,100% 50%,0 100%);width:15px;height:18px;transform:none}
+.picker .place-name .prev span{transform:rotate(180deg)}
+.scenes{background:rgb(255 254 249/.48);backdrop-filter:blur(12px);gap:clamp(10px,1.6vw,24px);padding:clamp(12px,2.2svh,24px)}
+.scenes button{width:min(23%,14svh,146px);aspect-ratio:1.55;border-radius:6px;opacity:.74}
+.scenes img{min-height:0;aspect-ratio:1.55}
+.scenes [aria-pressed=true]{outline:2px solid var(--accent);outline-offset:2px;opacity:1}
+@media(hover:hover){
+ .picker button:hover{background:white;opacity:1;color:var(--accent)}
+ .place-name a:hover{text-decoration:underline;text-underline-offset:6px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .panorama img{animation:reveal-scene .22s ease-out}
+ @keyframes reveal-scene{from{opacity:.45}}
+}
+@media(max-width:700px){
+ .picker{--frame:92vw;background-size:145% 100%}
+ .picker h1{font-size:8.25vw;margin-bottom:3svh}
+ .places{font-size:clamp(14px,4.1vw,18px)}
+ .panorama,.scenes{width:var(--frame)}
+ .panorama{height:min(64vw,42svh)}
+ .scenes button{width:27%}
+ .place-name{min-height:72px}
+}

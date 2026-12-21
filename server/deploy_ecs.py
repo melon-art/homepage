@@ -1,0 +1,203 @@
+"""Fast-forward the melatius.love checkout on Ubuntu. Run as root with a pinned commit."""
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+
+
+SERVICE = 'melatius-accounts.service'
+UNIT = Path('/etc/systemd/system') / SERVICE
+LIMIT = Path('/etc/nginx/conf.d/melatius-accounts-limit.conf')
+INCLUDE = Path('/etc/nginx/snippets/melatius-accounts.conf')
+REPO = 'https://github.com/melon-art/homepage.git'
+MARK = '# melatius-accounts'
+
+
+def run(*args, **kwargs):
+    return subprocess.check_output(args, text=True, **kwargs).strip()
+
+
+def sites(text):
+    # Only accept a standalone TLS server with a literal public root.
+    clean = re.sub(r'#[^\n]*', lambda m: ' ' * len(m[0]), text)
+    for start in re.finditer(r'(?m)^\s*server\s*\{', clean):
+        depth = 1
+        for brace in re.finditer('[{}]', clean[start.end():]):
+            depth += 1 if brace.group() == '{' else -1
+            if not depth:
+                break
+        if depth:
+            raise RuntimeError('Cannot parse nginx server block')
+        body = clean[start.end():start.end() + brace.start()]
+        names = re.search(r'\bserver_name\s+([^;]+);', body)
+        if not names or 'melatius.love' not in names[1].split():
+            continue
+        if not re.search(r'\blisten\s+[^;]*\b443\b[^;]*\bssl\b', body):
+            continue
+        roots = set(re.findall(r'\broot\s+(/[\w./-]+/public)/?\s*;', body))
+        if len(roots) == 1:
+            yield start.end(), Path(roots.pop()).resolve().parent
+
+
+def find_site():
+    configs = re.findall(r'^# configuration file (/.+):$', run('nginx', '-T'), re.M)
+    matches = []
+    for path in set(Path(p).resolve() for p in configs):
+        text = path.read_text()
+        matches.extend((path, text, position, root) for position, root in sites(text))
+    if len(matches) != 1:
+        raise RuntimeError('Expected one melatius.love HTTPS virtual host with a public/ root')
+    return matches[0]
+
+
+def proxy_config():
+    proxy = """
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_cache off;
+        proxy_pass http://127.0.0.1:18765;
+    """
+    pages = ('settings', 'news-edit', 'updates-edit', 'updates-manage', 'explore-edit',
+             'explore-manage', 'blog-settings', 'blog-articles-settings')
+    return MARK + '\n' + """
+    location = /api/state {
+        proxy_intercept_errors on;
+        error_page 502 503 504 = /data/site.published.json;
+    """ + proxy + """}
+    location ^~ /api/auth/ {
+        limit_req zone=melatius_accounts burst=12 nodelay;
+        limit_req_status 429;
+        client_max_body_size 2m;
+    """ + proxy + '}\n' + ''.join(
+        '    location = /' + page + '.html {' + proxy + '}\n' for page in pages)
+
+
+def service_config(root):
+    return f"""{MARK}
+[Unit]
+Description=Melatius public accounts
+After=network.target
+[Service]
+ExecStart=/usr/bin/python3 -B {root}/server/production.py
+DynamicUser=yes
+StateDirectory=melatius-accounts
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def check_live(snapshot):
+    def get(path):
+        return run('curl', '--noproxy', '*', '--resolve', 'melatius.love:443:127.0.0.1',
+                   '-fsS', '--max-time', '8', 'https://melatius.love/' + path)
+    for _ in range(12):
+        time.sleep(1)
+        try:
+            state = json.loads(get('api/state'))
+            if (state.get('user', 1) is None and state.get('canEdit') is False
+                    and state.get('revision') == snapshot['revision']
+                    and json.loads(get('data/site.json')) == snapshot
+                    and json.loads(get('api/auth/me')).get('user', 1) is None
+                    and 'login-form' in get('login.html') and get('course-notes.html')):
+                return
+        except (subprocess.CalledProcessError, ValueError):
+            pass
+    raise RuntimeError('HTTPS verification failed')
+
+
+def deploy(commit, source):
+    if os.geteuid() or not re.fullmatch('[a-f0-9]{40}', commit):
+        raise RuntimeError('Requires root and a full Git commit ID')
+    config, text, position, root = find_site()
+    if not (root / '.git').is_dir() or not re.fullmatch('/[a-zA-Z0-9_./-]+', str(root)):
+        raise RuntimeError('Unexpected site checkout')
+    os.chdir(root)
+    def git(*args):
+        return run('git', *args)
+    if git('status', '--porcelain', '--untracked-files=no'):
+        raise RuntimeError('Server checkout has local changes')
+    previous = git('rev-parse', 'HEAD')
+    if previous != commit:
+        git('fetch', '--no-tags', source, 'refs/heads/main')
+        git('merge-base', '--is-ancestor', previous, commit)
+        git('merge-base', '--is-ancestor', commit, 'FETCH_HEAD')
+    published = root / 'public/data/site.published.json'
+    public_data = root / 'public/data/site.json'
+    if public_data.is_symlink() and public_data.resolve() != published:
+        raise RuntimeError('Unexpected data symlink')
+    if public_data.exists() and json.loads(public_data.read_bytes()) != json.loads(published.read_bytes()):
+        raise RuntimeError('Server data differs from current published snapshot')
+    for path in (UNIT, LIMIT, INCLUDE):
+        if path.exists() and not path.read_text().startswith(MARK):
+            raise RuntimeError(f'Unmanaged configuration: {path}')
+    if not UNIT.exists() and Path('/var/lib/melatius-accounts').exists():
+        raise RuntimeError('Existing account data needs review')
+    backup = Path(tempfile.mkdtemp(prefix='melatius-', dir='/var/backups'))
+    print('Backup:', backup, 'Previous:', previous, flush=True)
+    (backup / 'commit').write_text(previous)
+    files = [config, UNIT, LIMIT, INCLUDE]
+    if not public_data.is_symlink():
+        files.append(public_data)
+    for path in files:
+        if path.exists():
+            shutil.copy2(path, backup / path.name)
+    try:
+        if previous != commit:
+            git('merge', '--ff-only', commit)
+        if not public_data.is_symlink():
+            shutil.copyfile(published, public_data)
+        UNIT.write_text(service_config(root))
+        LIMIT.write_text(MARK + '\nlimit_req_zone $binary_remote_addr zone=melatius_accounts:1m rate=3r/s;\n')
+        INCLUDE.parent.mkdir(exist_ok=True)
+        INCLUDE.write_text(proxy_config())
+        directive = f'include {INCLUDE};'
+        if directive not in text:
+            config.write_text(text[:position] + '\n    ' + directive + '\n' + text[position:])
+        run('nginx', '-t')
+        run('systemctl', 'daemon-reload')
+        run('systemctl', 'restart', SERVICE)
+        run('systemctl', 'reload', 'nginx')
+        check_live(json.loads(published.read_bytes()))
+        run('systemctl', 'enable', SERVICE)
+    except BaseException:
+        print('Rolling back to', previous, flush=True)
+        if not (backup / UNIT.name).exists() and UNIT.exists():
+            subprocess.run(['systemctl', 'disable', '--now', SERVICE])
+        for path in files:
+            saved = backup / path.name
+            if saved.exists():
+                shutil.copy2(saved, path)
+            else:
+                path.unlink(missing_ok=True)
+        if previous != commit and git('rev-parse', 'HEAD') == commit:
+            git('reset', '--keep', previous)
+        run('systemctl', 'daemon-reload')
+        if UNIT.exists():
+            run('systemctl', 'restart', SERVICE)
+        run('nginx', '-t')
+        run('systemctl', 'reload', 'nginx')
+        raise
+    print('Published and verified:', commit)
+
+
+if __name__ == '__main__':
+    if zipfile.is_zipfile(sys.argv[0]):
+        with zipfile.ZipFile(sys.argv[0]) as archive, tempfile.TemporaryDirectory() as temp:
+            bundle = archive.extract('main.bundle', temp)
+            deploy(archive.read('commit').decode().strip(), bundle)
+    else:
+        deploy(sys.argv[1], REPO)

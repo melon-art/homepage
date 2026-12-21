@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 33,
+  "revision": 63,
   "initialized": true,
   "profileRevision": 1793802702489,
   "profile": {
@@ -125,6 +125,24 @@
       "file": null,
       "createdAt": 1795521331965,
       "updatedAt": 1795521331989
+    },
+    {
+      "id": "911e09da-4f1f-47f7-ac47-8d9754a7226d",
+      "date": "2026-11-29",
+      "body": "好想快进到所有事情都稳定下来的生活，不想看到ddl满天飞，好多事情想要追求却又好远好远，我的梦想只是每天早上都能吃一个烧饼",
+      "image": null,
+      "file": null,
+      "createdAt": 1795959173818,
+      "updatedAt": 1795959173831
+    },
+    {
+      "id": "820f6998-97e7-4b56-9529-8f2d80c72328",
+      "date": "2026-12-21",
+      "body": "还有两天就要生日了，但我的网站还差好多没弄呢！",
+      "image": null,
+      "file": null,
+      "createdAt": 1797864671277,
+      "updatedAt": 1797864671288
     }
   ],
   "updates": [
@@ -235,6 +253,60 @@
       },
       "createdAt": 1795753253533,
       "updatedAt": 1795753451443
+    },
+    {
+      "id": "b0d12958-dd37-42d2-951d-cc557b533018",
+      "date": "2026-12-21",
+      "body": "新增课程笔记板块",
+      "sectionId": "coursework",
+      "pageId": "coursework",
+      "anchorId": "",
+      "status": "published",
+      "imageAlt": "",
+      "image": {
+        "name": "786a63cd0cdd1f34cd3fdc4df3615d5d.png",
+        "path": "assets/published/c8288576b173af4b24b9bb803523257d7d98cc3c20997d42f9d2377c924d3c17.png",
+        "type": "image/png",
+        "size": 850413
+      },
+      "createdAt": 1797866496003,
+      "updatedAt": 1797866496003
+    },
+    {
+      "id": "10d2f969-17d0-4557-a08e-bd99732c9a1e",
+      "date": "2026-12-21",
+      "body": "新增账号管理系统",
+      "sectionId": "home",
+      "pageId": "about",
+      "anchorId": "",
+      "status": "published",
+      "imageAlt": "",
+      "image": {
+        "name": "bd1c23fa517399e374a99cb935208340.png",
+        "path": "assets/published/56272200fa3aa437977ba01d52853485f6e473d8f4f26da4b29ec653a2b46c02.png",
+        "type": "image/png",
+        "size": 82292
+      },
+      "createdAt": 1797866608554,
+      "updatedAt": 1797866608554
+    },
+    {
+      "id": "ab9bed62-c73a-4b86-812d-61bab3eeda35",
+      "date": "2026-12-21",
+      "body": "更新探索广场风格设计",
+      "sectionId": "activities",
+      "pageId": "activities",
+      "anchorId": "",
+      "status": "published",
+      "imageAlt": "",
+      "image": {
+        "name": "dd7da22cc49879bda6d818cd55e141ab.png",
+        "path": "assets/published/61278fda248ef3cea109bc158a609ee3faed39d27c6e06423b83fa13bacecc96.png",
+        "type": "image/png",
+        "size": 3840425
+      },
+      "createdAt": 1797867687845,
+      "updatedAt": 1797867687845
     }
   ],
   "explore": [
@@ -368,5 +440,66 @@
       "updatedAt": 1795775319611
     }
   ],
+  "courseNotes": {
+    "revision": 17,
+    "courses": [
+      {
+        "id": "31d029761b764ff5bb5c4fa8a88691ec",
+        "termId": "fall-2026",
+        "title": "分析哲学概论",
+        "english": "Introduction to Analytic Philosophy",
+        "figure": "wave",
+        "color": "ocean",
+        "variant": 0,
+        "image": null,
+        "overview": "本课程分为三个部分。第一部分讲述英美分析哲学的历史，起源与现状。第二部分讲述语言哲学的基本问题，以及对基本问题的一些流行的解决。其中主要有指称的描述理论，指称的因果理论，意义的行为主义理论和使用论，语境敏感表达式的语义分析，语义与语用理论的分界，等等。第三部分以概括的方式，对分析形而上学目前最受关注的几个问题，给一个一般性的介绍，其中包括，使真者理论、抽象对象与其他对象的实在论与反实在论争议，等等",
+        "materials": "期末考试Cheating Sheet",
+        "files": [
+          {
+            "id": "6647229ff1de419886808a7fc5d93f15",
+            "title": "期末考试Cheating Sheet",
+            "file": {
+              "name": "分哲Cheating Sheet.pdf",
+              "path": "assets/published/f0aaffd1f8c7539f82f5218fac2e24de0c1eac19a79db83c726571e2af6c438c.pdf",
+              "type": "application/pdf",
+              "size": 12116687
+            }
+          }
+        ]
+      },
+      {
+        "id": "aff4f5efd956405f85093e689929051b",
+        "termId": "fall-2026",
+        "title": "固体物理学",
+        "english": "Solid State Physics",
+        "figure": "honeycomb",
+        "color": "ochre",
+        "variant": 0,
+        "image": null,
+        "overview": "前5章为基础，介绍了晶体结构、固体结合、晶格动力学和热学、能带理论以及电子在电场和磁场中的运动。后4章为专题，分别介绍了金属电子论、半导体电子论、固体的磁性、固体的光学吸收。",
+        "materials": "课程讲义",
+        "files": [
+          {
+            "id": "617d0759b15c4a7a8214e698185a0aa2",
+            "title": "课程讲义",
+            "file": {
+              "name": "固体物理学 新编 全文 202606013.pdf",
+              "path": "assets/published/e13d9a785f557e8893f7a2bbd25db126efcaa19734d90502aaf48e880da9e20e.pdf",
+              "type": "application/pdf",
+              "size": 30196893
+            }
+          }
+        ],
+        "lineArt": {
+          "angle": 0,
+          "density": 2,
+          "overlay": ""
+        }
+      }
+    ],
+    "deletedSamples": [
+      "sample-rings"
+    ]
+  },
   "canEdit": false
 }

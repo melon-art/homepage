@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>账号设置 · 个人网站</title>
+  <link rel="preload" href="assets/fonts/hy-tangmeiren-55w/HYTangMeiRen55W-core.woff2.bin" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/css/typography.css?v=84fce611a0a4">
+  <link rel="icon" href="favicon.ico?v=melon-1" sizes="any">
+
+  <link rel="stylesheet" href="assets/css/settings.css?v=45000350cab6">
+  <style>
+    .account-form { max-width: 520px; }
+    .account-form:first-child { margin-top: 32px; }
+    .account-form .field + .field { margin-top: 16px; }
+    .account-form .form-actions { margin-top: 18px; padding-top: 0; border: 0; }
+    #account-summary { overflow-wrap: anywhere; }
+    .account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--line); }
+    .account-actions a, #account-login { display: inline-flex; align-items: center; min-height: 44px; color: var(--gold); text-underline-offset: 4px; }
+    .account-deletion { max-width: 520px; margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--line); }
+    .account-deletion summary { width: fit-content; padding: 9px 0; min-height: 44px; color: var(--error); cursor: pointer; }
+    .account-deletion .settings-note { margin: 8px 0 16px; }
+    .account-deletion .save-button { color: var(--error); background: #faf2f0; }
+    .account-deletion .save-button:hover { box-shadow: inset 0 0 0 1px var(--error); }
+    [data-error="true"] { color: var(--error); }
+  </style>
+  <script src="assets/js/auth.js?v=3ea62d631f8a" defer></script>
+</head>
+<body>
+  <div class="settings-page">
+    <header class="settings-header">
+      <a class="back-link" href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5-7 7 7 7M3 12h18"/></svg>返回主页</a>
+    </header>
+    <main class="settings-layout">
+      <aside class="settings-sidebar">
+        <nav class="settings-nav" aria-label="设置导航"><a href="#account" aria-current="page">账号</a></nav>
+      </aside>
+      <section class="settings-main" id="account" aria-labelledby="account-title">
+        <h1 id="account-title">账号设置</h1>
+        <p class="settings-note" id="account-summary" role="status">正在读取账号…</p>
+        <a id="account-login" href="login.html" hidden>登录</a>
+        <div id="account-controls" hidden>
+          <form class="form-section account-form" id="username-form" method="post" action="api/auth/username">
+            <h2>修改账号名</h2>
+            <div class="field">
+              <label for="account-username">账号名</label>
+              <input id="account-username" name="username" autocomplete="username" required>
+            </div>
+            <div class="form-actions">
+              <p class="form-status" role="status"></p>
+              <button class="save-button" type="submit">保存账号名</button>
+            </div>
+          </form>
+          <form class="form-section account-form" id="password-form" method="post" action="api/auth/password">
+            <h2>修改密码</h2>
+            <div class="field">
+              <label for="current-password">当前密码</label>
+              <input id="current-password" name="currentPassword" type="password" autocomplete="current-password" required>
+            </div>
+            <div class="field">
+              <label for="new-password">新密码</label>
+              <input id="new-password" name="password" type="password" autocomplete="new-password" minlength="8" aria-describedby="new-password-help" required>
+              <p class="field-help" id="new-password-help">至少 8 位，需包含字母和数字。</p>
+            </div>
+            <div class="field">
+              <label for="confirm-password">确认新密码</label>
+              <input id="confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required>
+            </div>
+            <div class="form-actions">
+              <p class="form-status" role="status"></p>
+              <button class="save-button" type="submit">保存密码</button>
+            </div>
+          </form>
+          <div class="account-actions">
+            <a href="login.html?switch=1">切换账号</a>
+            <button class="save-button" id="logout-button" type="button">退出登录</button>
+          </div>
+          <p class="form-status" id="logout-status" role="status"></p>
+          <details class="account-deletion">
+            <summary>注销账号</summary>
+            <form class="form-section account-form" id="delete-account-form" method="post" action="api/auth/delete-account">
+              <p class="settings-note" id="delete-account-help">注销会永久删除当前账号，并退出所有设备。注销后可重新使用这个账号名。</p>
+              <div class="field">
+                <label for="delete-current-password">当前密码</label>
+                <input id="delete-current-password" name="currentPassword" type="password" autocomplete="current-password" aria-describedby="delete-account-help" required>
+              </div>
+              <div class="form-actions">
+                <p class="form-status" role="status"></p>
+                <button class="save-button" type="submit">确认注销</button>
+              </div>
+            </form>
+          </details>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

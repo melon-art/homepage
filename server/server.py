@@ -19,6 +19,12 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 import uuid
 import zipfile
+try:
+    from .auth import AuthStore
+    from . import course_cover, course_files
+except ImportError:
+    from auth import AuthStore
+    import course_cover, course_files
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_EXPLORE = json.loads((ROOT / 'public/data/explore-defaults.json').read_text(encoding='utf-8'))
@@ -26,8 +32,20 @@ LIMITS = dict(name=80, degree=120, englishName=80, school=120, department=120,
               major=120, introduction=10000, phone=80, email=254, wechat=300,
               instagram=500, xiaohongshu=500, bilibili=500)
 IMAGE_TYPES = {'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp'}
-SECTION_PAGES = {'about': 'home', 'news': 'home', 'hobbies': 'hobbies', 'activities': 'activities', 'food-map': 'activities'}
-ANCHORS = {'about': {'', 'about-title', 'news-title', 'updates-title'}, 'news': {''}, 'hobbies': {''}, 'activities': {''}, 'food-map': {''}}
+COURSE_SAMPLES = {
+    'fall-2025': ('wave', 'lattice', 'orbits', 'tree'),
+    'spring-2026': ('bell', 'graph', 'mesh', 'field'),
+    'fall-2026': ('rings', 'stack', 'flow', 'signal'),
+}
+COURSE_FIGURES = {name for group in COURSE_SAMPLES.values() for name in group}
+COURSE_FIGURES.update({
+    'helix', 'spiral', 'fourier', 'interference', 'lens', 'pendulum', 'coil', 'prism',
+    'galaxy', 'globe', 'contour', 'rose', 'lissajous', 'conic', 'polygon', 'fractal',
+    'neural', 'circuit', 'database', 'binary', 'histogram', 'scatter', 'honeycomb', 'molecule',
+})
+COURSE_COLORS = ('pine', 'clay', 'ocean', 'ochre', 'slate', 'moss', 'wine', 'teal')
+SECTION_PAGES = {'about': 'home', 'news': 'home', 'hobbies': 'hobbies', 'activities': 'activities', 'food-map': 'activities', 'coursework': 'coursework'}
+ANCHORS = {'about': {'', 'about-title', 'news-title', 'updates-title'}, 'news': {''}, 'hobbies': {''}, 'activities': {''}, 'food-map': {''}, 'coursework': {''}}
 
 
 class Problem(Exception):
@@ -202,6 +220,9 @@ class Store:
             mime, extension = 'application/pdf', '.pdf'
         else:
             mime, extension = 'application/octet-stream', '.bin'
+        return self.write_asset(name, mime, content, extension, kind, private)
+
+    def write_asset(self, name, mime, content, extension, kind='file', private=False):
         filename = hashlib.sha256(content).hexdigest() + extension
         if kind == 'gallery':
             prefix = 'api/gallery-assets'
@@ -312,6 +333,112 @@ class Store:
                 result.pop('blogGallery', None)
             return result
 
+    def save_course(self, site, payload, prepared=None):
+        # Store overrides and additions only. Never seed demo notes into the site file.
+        catalog = site.setdefault('courseNotes', {'revision': 0, 'courses': []})
+        if type(payload.get('expected')) is not int or payload['expected'] != catalog['revision']:
+            raise Problem('课程目录已更新，请保留输入并刷新后重试。', 409)
+        value = payload.get('value')
+        if not isinstance(value, dict):
+            raise Problem('科目格式无效。')
+        term = text(value.get('termId'), 20, '学期')
+        if term not in COURSE_SAMPLES:
+            raise Problem('请选择已有学期。')
+        identifier = text(value.get('id'), 64, '科目编号')
+        courses = catalog['courses']
+        previous = next((c for c in courses if c['id'] == identifier), None)
+        if previous and previous['termId'] != term:
+            raise Problem('原科目学期不能改变。')
+        sample = identifier in {'sample-' + f for f in COURSE_SAMPLES[term]}
+        if identifier in catalog.get('deletedSamples', []) or (identifier and not previous and not sample):
+            raise Problem('原科目不存在，请重新打开课程目录。', 409)
+        if value.get('action') in ('add-file', 'remove-file'):
+            if not identifier:
+                raise Problem('请选择已有课程。')
+            if not previous:
+                # A page-only sample needs a persistent record before it can own files.
+                if not sample or value['action'] != 'add-file':
+                    raise Problem('原科目不存在。', 409)
+                fields = ('termId', 'id', 'title', 'english', 'color', 'figure', 'variant')
+                self.save_course(site, dict(expected=payload['expected'], value={k: value.get(k) for k in fields}))
+                previous = courses[-1]
+            else:
+                catalog['revision'] += 1
+            files = previous.setdefault('files', [])
+            if value['action'] == 'remove-file':
+                item = next((f for f in files if f['id'] == value.get('fileId')), None)
+                if not item:
+                    raise Problem('这份资料已移除，请刷新页面。', 409)
+                files.remove(item)
+                return
+            title = text(value.get('fileTitle'), 200, '资料名称')
+            if not title or '\n' in title or '\r' in title:
+                raise Problem('请填写单行资料名称。')
+            if any(f['title'] == title for f in files):
+                raise Problem('已有同名文件，请换一个资料名称。')
+            name, mime, data, pdf = prepared
+            extension = IMAGE_TYPES.get(mime, '.pdf' if mime == 'application/pdf' else '.bin')
+            original = self.write_asset(name, mime, data, extension)
+            item = dict(id=uuid.uuid4().hex, title=title, file=original)
+            if pdf:
+                item['preview'] = self.write_asset('preview.pdf', 'application/pdf', pdf, '.pdf')
+            files.append(item)
+            return
+        if 'action' in value:
+            if value['action'] != 'delete' or not identifier or set(value) != {'id', 'termId', 'action'}:
+                raise Problem('删除科目请求无效。')
+            if previous:
+                courses.remove(previous)
+            if sample:
+                # Samples also exist in the static page, even without a saved override.
+                catalog.setdefault('deletedSamples', []).append(identifier)
+            catalog['revision'] += 1
+            return
+        title = text(value.get('title'), 32, '科目标题')
+        english = text(value.get('english'), 100, '英文名')
+        if not title or not english:
+            raise Problem('请填写科目标题和英文名。')
+        # Cover-only edits omit these fields. An explicit empty string clears them.
+        existing = previous or {}
+        overview = text(value.get('overview', existing.get('overview')), 5000, '课程概述')
+        materials = text(value.get('materials', existing.get('materials')), 5000, '包含的资料')
+        figure, color, variant = value.get('figure'), value.get('color'), value.get('variant', 0)
+        if (not isinstance(figure, str) or figure not in COURSE_FIGURES or color not in COURSE_COLORS
+                or type(variant) is not int or not 0 <= variant <= 9999):
+            raise Problem('书封样式无效，请重新生成。')
+        lines = value.get('lineArt', existing.get('lineArt'))
+        if lines is not None:
+            if not isinstance(lines, dict):
+                raise Problem('线稿参数格式无效。')
+            angle, density, overlay = (lines.get(key) for key in ('angle', 'density', 'overlay'))
+            if (type(angle) is not int or not -180 <= angle <= 180
+                    or type(density) is not int or density not in (1, 2, 3)
+                    or not isinstance(overlay, str) or (overlay and overlay not in COURSE_FIGURES)):
+                raise Problem('线稿参数无效，请重新生成。')
+            lines = dict(angle=angle, density=density, overlay=overlay)
+        image = None
+        if value.get('keepImage') is True:
+            if not previous or not previous.get('image'):
+                raise Problem('原插图不存在，请重新生成。', 409)
+            image = previous['image']
+        elif value.get('image') is not None:
+            data = value['image']
+            if not isinstance(data, str) or not data.startswith('data:image/webp;base64,'):
+                raise Problem('请使用生成器提供的插图。')
+            image = self.asset({'name': 'course-cover.webp', 'data': data}, 'image')
+        entry = dict(id=identifier or uuid.uuid4().hex, termId=term, title=title, english=english,
+                     figure=figure, color=color, variant=variant, image=image,
+                     overview=overview, materials=materials)
+        if 'files' in existing:
+            entry['files'] = existing['files']
+        if lines is not None:
+            entry['lineArt'] = lines
+        if previous:
+            courses[courses.index(previous)] = entry
+        else:
+            courses.append(entry)
+        catalog['revision'] += 1
+
     def save_gallery(self, site, payload):
         gallery = site.setdefault('blogGallery', {'revision': 0, 'albums': [], 'photos': [], 'imported': []})
         if payload.get('expected') != gallery['revision']:
@@ -421,6 +548,18 @@ class Store:
                 'updatedAt': max(stamp(), previous['updatedAt'] + 1)}
 
     def mutate(self, action, payload):
+        prepared = None
+        value = payload.get('value')
+        if action == 'course-notes' and isinstance(value, dict) and value.get('action') == 'add-file':
+            # Do not block readers during conversion. save_course checks the revision again.
+            with self.lock:
+                current, _ = self.read()
+                if payload.get('expected') != current.get('courseNotes', {}).get('revision', 0):
+                    raise Problem('课程目录已更新，请刷新后重试。', 409)
+            try:
+                prepared = course_files.prepare(value.get('upload'))
+            except ValueError as error:
+                raise Problem(str(error)) from error
         with self.lock:
             site, drafts = self.read()
             saved_article = None
@@ -469,6 +608,8 @@ class Store:
                         'avatar': self.blog_picture(value['avatar']),
                         'background': self.blog_picture(value['background']),
                     }
+                elif action == 'course-notes':
+                    self.save_course(site, payload, prepared)
                 elif action == 'blog-gallery':
                     if not self.save_gallery(site, payload):
                         return self.state(True)
@@ -519,8 +660,11 @@ class Store:
                 output.writestr('.local/drafts.json', json.dumps(drafts, ensure_ascii=False, indent=2))
                 assets = set()
                 for value in [site['profile'], site['blogAppearance'], *site['news'], *site['updates'], *site['explore'],
-                              *site['blogArticles'], *drafts['updates'], *drafts['blogArticles']]:
-                    for key in ('photo', 'cv', 'avatar', 'background', 'image', 'file', 'cover'):
+                              *site['blogArticles'], *drafts['updates'], *drafts['blogArticles'],
+                              *site.get('courseNotes', {}).get('courses', []),
+                              *(item for course in site.get('courseNotes', {}).get('courses', [])
+                                for item in course.get('files', []))]:
+                    for key in ('photo', 'cv', 'avatar', 'background', 'image', 'file', 'cover', 'preview'):
                         asset = value.get(key)
                         if isinstance(asset, dict) and asset['path'] not in assets:
                             assets.add(asset['path'])
@@ -537,6 +681,10 @@ class Store:
 
 class Handler(SimpleHTTPRequestHandler):
     server_version = 'HomepageLocal/1'
+    editor_pages = {
+        '/settings.html', '/news-edit.html', '/updates-edit.html', '/updates-manage.html',
+        '/explore-edit.html', '/explore-manage.html', '/blog-settings.html', '/blog-articles-settings.html',
+    }
 
     def __init__(self, request, client_address, server):
         super().__init__(request, client_address, server, directory=str(server.store.root / 'public'))
@@ -552,6 +700,37 @@ class Handler(SimpleHTTPRequestHandler):
             return local and host in ('127.0.0.1', 'localhost', '::1')
         except ValueError:
             return False
+
+    def session_token(self):
+        cookies = self.headers.get('Cookie', '')
+        for item in cookies.split(';'):
+            name, _, value = item.strip().partition('=')
+            if name == 'homepage_session':
+                return value
+        return None
+
+    def current_user(self):
+        token = self.session_token()
+        if token is not None:
+            auth = getattr(self.server, 'auth', None)
+            return auth.user_for_token(token) if auth else None
+        if self.is_editor():
+            return {'id': 0, 'username': 'local', 'role': 'editor'}
+        return None
+
+    def can_edit(self):
+        user = self.current_user()
+        return bool(user and user['role'] == 'editor')
+
+    def editor_state(self, state, user):
+        editor = bool(user and user['role'] == 'editor')
+        local_token = self.server.token if editor and self.is_editor() else None
+        can_edit_courses = editor and bool(user.get('id')) and self.is_editor()
+        return dict(state, canEdit=editor, canEditGallery=editor, token=local_token, user=user,
+                    canEditCourses=can_edit_courses, canEditCourseDetails=can_edit_courses,
+                    canEditCourseArt=can_edit_courses, canDeleteCourses=can_edit_courses,
+                    canEditCourseFiles=can_edit_courses,
+                    canGenerateCourseImage=can_edit_courses and course_cover.available())
 
     def send_bytes(self, content, mime, status=200, attachment=None, cache_control='no-store'):
         self.send_response(status)
@@ -572,13 +751,16 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         try:
             route = unquote(urlsplit(self.path).path)
+            if route == '/api/auth/me':
+                self.json({'user': self.current_user()})
+                return
             if route == '/api/state':
-                editor = self.is_editor()
-                state = self.server.store.state(editor)
-                self.json(dict(state, canEdit=editor, canEditGallery=editor, token=self.server.token if editor else None))
+                user = self.current_user()
+                state = self.server.store.state(bool(user and user['role'] == 'editor'))
+                self.json(self.editor_state(state, user))
                 return
             if route == '/api/export':
-                if not self.is_editor() or self.headers.get('X-Homepage-Token') != self.server.token:
+                if not (self.is_editor() and self.can_edit()) or self.headers.get('X-Homepage-Token') != self.server.token:
                     raise Problem('备份只能在电脑本机下载。', 403)
                 self.send_bytes(self.server.store.export(), 'application/zip', attachment='homepage-backup.zip')
                 return
@@ -592,8 +774,8 @@ class Handler(SimpleHTTPRequestHandler):
                 self.json(json.loads((self.server.store.root / 'public/data/site.example.json').read_text(encoding='utf-8')))
                 return
             if route.startswith('/api/gallery-assets/'):
-                if not self.is_editor():
-                    raise Problem('画廊原图只允许电脑本机读取。', 403)
+                if not self.can_edit():
+                    raise Problem('画廊原图只允许编辑者读取。', 403)
                 path = self.server.store.asset_path(route[1:], gallery=True)
                 self.send_bytes(path.read_bytes(), mimetypes.guess_type(path.name)[0])
                 return
@@ -602,8 +784,8 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_bytes(path.read_bytes(), 'application/json; charset=utf-8')
                 return
             if route.startswith('/api/draft-assets/'):
-                if not self.is_editor():
-                    raise Problem('草稿只允许电脑本机读取。', 403)
+                if not self.can_edit():
+                    raise Problem('草稿只允许编辑者读取。', 403)
                 path = self.server.store.asset_path(route[1:])
                 self.send_bytes(path.read_bytes(), mimetypes.guess_type(path.name)[0] or 'application/octet-stream')
                 return
@@ -619,8 +801,30 @@ class Handler(SimpleHTTPRequestHandler):
             path = ((self.server.store.root / relative) if relative.startswith('assets/uploads/') else (asset_root / relative)).resolve()
             if not path.is_relative_to(asset_root) or not path.is_file():
                 raise Problem('文件不存在。', 404)
+            public_root = (self.server.store.root / 'public').resolve()
+            page = '/' + path.name if path.parent == public_root else None
+            if page == '/settings.html':
+                user = self.current_user()
+                if not user or user['role'] == 'viewer':
+                    self.send_response(302)
+                    self.send_header('Location', '/account-settings.html' if user else '/login.html')
+                    self.send_header('Cache-Control', 'no-store')
+                    self.send_header('Content-Length', '0')
+                    self.end_headers()
+                    return
+            elif page in self.editor_pages and not self.can_edit():
+                message = ('<!doctype html><html lang="zh-CN"><meta charset="utf-8">'
+                           '<meta name="viewport" content="width=device-width,initial-scale=1">'
+                           '<title>需要编辑权限</title><link rel="stylesheet" href="/assets/css/typography.css">'
+                           '<style>body{font:1rem/1.65 var(--font-site);margin:2rem}</style><main><h1>需要编辑权限</h1>'
+                           '<p>请使用编辑账号登录后管理网站内容。</p>'
+                           '<a href="/index.html">返回主页</a> <a href="/settings.html">设置</a></main></html>')
+                self.send_bytes(message.encode('utf-8'), 'text/html; charset=utf-8', 403)
+                return
             # Only site assets are served; no directory listings, private state or scripts.
-            if not (path.suffix.lower() in ('.html', '.css', '.js', '.png', '.jpg', '.jpeg', '.webp', '.svg', '.pdf', '.bin', '.ico', '.txt')
+            pdf_resource = (relative.startswith('assets/js/pdfjs-5.6.205/') and
+                            path.suffix.lower() in ('.bcmap', '.pfb', '.ttf', '.wasm'))
+            if not pdf_resource and not (path.suffix.lower() in ('.html', '.css', '.js', '.png', '.jpg', '.jpeg', '.webp', '.svg', '.pdf', '.bin', '.ico', '.txt')
                     and not relative.endswith('.LEGAL.txt')):
                 raise Problem('文件不可访问。', 404)
             mime = mimetypes.guess_type(path.name)[0] or 'application/octet-stream'
@@ -628,6 +832,8 @@ class Handler(SimpleHTTPRequestHandler):
             cache_control = ('private, max-age=31536000, immutable'
                              if re.fullmatch(r'assets/uploads/[a-f0-9]{64}\.(png|jpg|webp|pdf|bin)', relative)
                              else 'no-store')
+            if re.fullmatch(r'assets/fonts/hy-tangmeiren-55w/HYTangMeiRen55W-(?:core|[a-f0-9]{12})\.woff2\.bin', relative):
+                cache_control = 'public, max-age=86400'
             self.send_bytes(path.read_bytes(), mime, attachment='download' + path.suffix if path.suffix in ('.bin', '.pdf') else None,
                             cache_control=cache_control)
         except Problem as error:
@@ -642,12 +848,36 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         try:
-            if not self.is_editor():
-                raise Problem('仅电脑本机可编辑，请使用 http://127.0.0.1:' + str(self.server.server_port) + '/ 。', 403)
+            route = urlsplit(self.path).path
+            if route == '/api/auth/login':
+                self.auth_login()
+                return
+            if route == '/api/auth/register':
+                self.auth_register()
+                return
+            if route in ('/api/auth/username', '/api/auth/password'):
+                self.auth_update_account(route)
+                return
+            if route == '/api/auth/delete-account':
+                self.auth_delete_account()
+                return
+            if route == '/api/auth/logout':
+                self.require_same_origin()
+                if getattr(self.server, 'auth', None):
+                    self.server.auth.delete_session(self.session_token())
+                # Keep a signed-out browser from falling back to local editor access.
+                self.auth_session_response({'ok': True}, 'signed-out')
+                return
+            user = self.current_user()
+            if not user or user['role'] != 'editor':
+                raise Problem('当前没有编辑权限。', 403)
             origin = self.headers.get('Origin')
-            if ((origin and origin != 'http://' + self.headers.get('Host', '')) or
+            local_token = self.is_editor() and self.headers.get('X-Homepage-Token') == self.server.token
+            session_request = user['id'] != 0
+            host = self.headers.get('Host', '')
+            if ((origin and origin not in ('http://' + host, 'https://' + host)) or
                     self.headers.get('Sec-Fetch-Site') == 'cross-site' or
-                    self.headers.get('X-Homepage-Token') != self.server.token):
+                    (not local_token and not session_request)):
                 raise Problem('保存请求无效，请刷新页面重试。', 403)
             if self.headers.get('Content-Type', '').split(';')[0] != 'application/json':
                 raise Problem('请求格式无效。', 415)
@@ -657,11 +887,22 @@ class Handler(SimpleHTTPRequestHandler):
             payload = json.loads(self.rfile.read(length))
             if not isinstance(payload, dict):
                 raise Problem('请求格式无效。')
-            route = urlsplit(self.path).path
-            if not re.fullmatch(r'/api/(profile|news|updates|explore|blog-appearance|blog-articles|blog-gallery|migrate|initialize)', route):
+            if route in ('/api/course-notes', '/api/course-cover'):
+                if not session_request or not self.is_editor():
+                    raise Problem('请在本机登录管理员账号后操作。', 403)
+                if route == '/api/course-cover':
+                    prompt = text(payload.get('prompt'), 500, '插图提示词')
+                    if not prompt:
+                        raise Problem('请填写插图提示词。')
+                    try:
+                        self.json({'image': course_cover.generate(prompt)})
+                    except course_cover.CoverError as error:
+                        raise Problem(str(error), 502) from error
+                    return
+            if not re.fullmatch(r'/api/(profile|news|updates|explore|blog-appearance|blog-articles|blog-gallery|course-notes|migrate|initialize)', route):
                 raise Problem('接口不存在。', 404)
             state = self.server.store.mutate(route.rsplit('/', 1)[-1], payload)
-            self.json(dict(state, canEdit=True, canEditGallery=True, token=self.server.token))
+            self.json(self.editor_state(state, user))
         except Problem as error:
             self.json({'error': str(error)}, error.status)
         except (ValueError, TypeError, KeyError, OverflowError):
@@ -669,11 +910,98 @@ class Handler(SimpleHTTPRequestHandler):
         except OSError:
             self.json({'error': '文件保存失败，请检查磁盘空间和文件权限，输入仍保留。'}, 500)
 
+    def read_json(self):
+        if self.headers.get('Content-Type', '').split(';')[0] != 'application/json':
+            raise Problem('请求格式无效。', 415)
+        length = int(self.headers.get('Content-Length', '0'))
+        if not 0 < length <= 2 * 1024 * 1024:
+            raise Problem('请求为空或超过限制。', 413)
+        value = json.loads(self.rfile.read(length))
+        if not isinstance(value, dict):
+            raise Problem('请求格式无效。')
+        return value
+
+    def auth_login(self):
+        self.require_same_origin()
+        value = self.read_json()
+        result = self.server.auth.login(value.get('username', ''), value.get('password', ''), self.session_token())
+        if not result:
+            raise Problem('用户名或密码错误。', 401)
+        user, token = result
+        self.auth_session_response({'user': user}, token)
+
+    def auth_session_response(self, value, token):
+        body = json.dumps(value, ensure_ascii=False).encode('utf-8')
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', str(len(body)))
+        secure = '; Secure' if self.headers.get('X-Forwarded-Proto') == 'https' or not self.is_editor() else ''
+        self.send_header('Set-Cookie', f'homepage_session={token}; Path=/; HttpOnly; SameSite=Lax{secure}')
+        self.end_headers()
+        self.wfile.write(body)
+
+    def auth_update_account(self, route):
+        self.require_same_origin()
+        value = self.read_json()
+        auth = self.server.auth
+        token = self.session_token()
+        if not auth.user_for_token(token):
+            raise Problem('请登录后再修改账号。', 401)
+        try:
+            if route == '/api/auth/username':
+                if set(value) != {'username'}:
+                    raise Problem('请求字段无效。')
+                username = auth.rename(token, value['username'])
+                if username is None:
+                    raise Problem('请重新登录。', 401)
+                self.json({'username': username})
+                return
+            if set(value) != {'currentPassword', 'password', 'confirmPassword'}:
+                raise Problem('请求字段无效。')
+            if value['password'] != value['confirmPassword']:
+                raise Problem('两次输入的新密码不一致。')
+            new_token = auth.change_password(token, value['currentPassword'], value['password'])
+            if not new_token:
+                raise Problem('请重新登录。', 401)
+            self.auth_session_response({'ok': True}, new_token)
+        except ValueError as error:
+            raise Problem(str(error)) from error
+
+    def auth_delete_account(self):
+        self.require_same_origin()
+        value = self.read_json()
+        if set(value) != {'username', 'currentPassword'}:
+            raise Problem('请求字段无效。')
+        try:
+            deleted = self.server.auth.delete_account(self.session_token(), value['username'], value['currentPassword'])
+        except ValueError as error:
+            raise Problem(str(error)) from error
+        if not deleted:
+            raise Problem('请重新登录后再注销账号。', 401)
+        self.auth_session_response({'ok': True}, 'signed-out')
+
+    def auth_register(self):
+        self.require_same_origin()
+        value = self.read_json()
+        try:
+            user = self.server.auth.create_user(value.get('username', ''), value.get('password', ''), 'viewer')
+        except ValueError as error:
+            raise Problem(str(error)) from error
+        self.json({'user': user}, 201)
+
+    def require_same_origin(self):
+        origin = self.headers.get('Origin')
+        host = self.headers.get('Host', '')
+        if (origin and origin not in (f'http://{host}', f'https://{host}')) or self.headers.get('Sec-Fetch-Site') == 'cross-site':
+            raise Problem('请求来源无效。', 403)
+
 
 def serve(root=ROOT, bind='127.0.0.1', port=8765):
     store = Store(root)
     server = ThreadingHTTPServer((bind, port), Handler)
     server.store, server.token = store, secrets.token_urlsafe(32)
+    server.auth = AuthStore(Path(root) / '.local/accounts.sqlite3')
     print(f'电脑编辑 / Edit: http://127.0.0.1:{port}/', flush=True)
     print('手机只读预览 / Phone preview: use this computer Wi-Fi IPv4 address.', flush=True)
     try:
@@ -683,6 +1011,7 @@ def serve(root=ROOT, bind='127.0.0.1', port=8765):
     finally:
         server.server_close()
         store.process_lock.close()
+        server.auth.close()
 
 
 if __name__ == '__main__':

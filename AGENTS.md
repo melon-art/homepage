@@ -19,7 +19,7 @@
 
 - 不随意重写、删除或重构已有功能。用能完成需求的最小改动；架构、框架或数据结构迁移需另行确认范围。
 - 保留 CONTACTS 六个键、复制与空值／失败恢复逻辑；没有真实资料不复制占位文案。
-- 顶部六个栏目顺序为 Home、研究方向、课程作业、个人博客、获奖、探索广场，设置入口继续保留在其后；未有真实页面的入口继续明确待更新，不能挂上无效链接。个人博客／探索广场沿用 hobbies／activities 内部 ID，兼容已有 Updates 草稿。
+- 顶部六个栏目顺序为 Home、研究方向、课程笔记、个人博客、获奖、探索广场，设置入口继续保留在其后；未有真实页面的入口继续明确待更新，不能挂上无效链接。个人博客／探索广场沿用 hobbies／activities 内部 ID，兼容已有 Updates 草稿。
 - 探索广场activities已指向explore.html，首页导航与Updates共用site-pages.js目录。美食地图已接入日落PNG地图与两个独立推荐空页；Updates可在探索广场板块下选择美食地图（pageId为food-map，sectionId仍activities），顶栏仍进入探索门户。瓜瓣READ、概念集及两个空推荐页不登记为有效Updates目标，不把空态当作餐馆内容完成。新增目标同时维护site-pages.js与server.py的页面／锚点校验及资源版本。保留18卡圆周、旋转吸附、抽出与两侧让位、底部描述及减少动态。站内链接使用相对路径，不写死本机端口；读取现有英文名不写回个人资料。
 - 美食地图遵循docs/modules/explore/food-map.md最新决定：ART PARK大融城／五道口建筑与白色呼吸光点，普通food-map.html直接进入；不恢复区域高亮抬起或早期预览参数依赖。全站可排版文字按FONT-001统一汉仪唐美人55W，使用assets/css/typography.css及--font-site，地图／导航／推荐正文同一字体；旧字体／许可与三张PNG保留，不恢复旧字体内嵌。没有餐馆评价资料时保持空态，不新增虚构推荐或写入接口。
 - 设置页支持主页除 News 外的资料、About 全文、六类联系方式、照片和 PDF 简历编辑。资料／News／展示中的Updates通过file-store.js保存到data/site.json，附件在assets/uploads；Updates草稿／草稿附件与备份在.local并被Git忽略。本地data/site.json、assets/uploads和.local均Git忽略，仓库只包含空白public/data/site.example.json；不自动上传内容或向公网发布；只允许电脑回环地址编辑，局域网设备只读。旧浏览器数据库仅显式迁移读取，不清空或继续写入内容；不得自动用空白文件覆盖旧内容。使用start-local.cmd或python server/server.py启动，禁止用普通http.server替代文件编辑服务。

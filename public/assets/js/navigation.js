@@ -150,6 +150,33 @@
     if (!surface) return () => {};
     const removeBlogMenu = desktopBlogMenu(surface);
     const compact = mobileNavigation(surface);
+    const wordmark = surface.querySelector('.wordmark');
+    const username = surface.querySelector('.navigation-account-name');
+    const mobileIdentity = document.createElement('div');
+    mobileIdentity.className = 'navigation-identity mobile-navigation-identity';
+    mobileIdentity.hidden = true;
+    const mobileWordmark = document.createElement('span');
+    mobileWordmark.className = 'mobile-navigation-wordmark';
+    const mobileUsername = document.createElement('span');
+    mobileUsername.className = 'navigation-account-name';
+    mobileIdentity.append(mobileWordmark, mobileUsername);
+    surface.querySelector('.mobile-navigation-bar a')?.before(mobileIdentity);
+    function showViewerName() {
+      const name = document.body.dataset.viewerName || '';
+      if (username) {
+        username.textContent = name;
+        username.title = name;
+        username.hidden = !name;
+      }
+      mobileWordmark.textContent = wordmark?.textContent.trim() || '';
+      mobileUsername.textContent = name;
+      mobileUsername.title = name;
+      mobileIdentity.hidden = !name || !wordmark;
+    }
+    showViewerName();
+    document.addEventListener('site-viewer-change', showViewerName);
+    const wordmarkObserver = new MutationObserver(showViewerName);
+    if (wordmark) wordmarkObserver.observe(wordmark, { childList: true, characterData: true, subtree: true });
     shell.classList.toggle('has-mobile-navigation', Boolean(compact));
     let previousY = Math.max(0, scrollY), direction = 0, travel = 0, frame = 0, height = 0;
     const finePointer = matchMedia('(hover:hover) and (pointer:fine)');
@@ -202,6 +229,8 @@
       document.removeEventListener('keydown', onKey); surface.removeEventListener('focusin', onFocus);
       compact?.remove();
       removeBlogMenu?.();
+      wordmarkObserver.disconnect();
+      document.removeEventListener('site-viewer-change', showViewerName);
       shell.classList.remove('is-ready', 'is-hidden', 'has-mobile-navigation'); surface.inert = false; surface.removeAttribute('aria-hidden');
       attached.delete(shell);
     };

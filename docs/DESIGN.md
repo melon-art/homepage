@@ -91,16 +91,31 @@ components:
     rounded: "18px * card-ratio"
     content: "all 18 cards: own name, description, temporary page screenshot"
     motion: "2x pointer foil travel, +/-12deg sweep and variable light strength under copy; static in reduced motion"
+  destination-picker:
+    title: "Choose a Destination"
+    width: "min(86vw,112svh,1060px), 92vw through 700px"
+    background: "explore/assets/mist.webp"
+    radius: "12px"
+    controls: "44px arrows, gold selection, 220ms fade unless reduced motion"
   explore-backdrop:
     textColor: "{colors.explore-display}"
     typography: "{typography.explore-display}"
     width: "95vw"
     heightScale: "previous approved height * .75"
+  course-notes:
+    files: "500px upload dialog and 1100px preview, full screen on phones, original download at top right"
+    reader: "820px reading column with course cover, title, summary and numbered materials"
+    details: "520px dialog with course overview, materials list and inline editing for local administrators"
+    layout: "Blog sidebar with semester index, four books per row, two on phones"
+    cover: "3:4 cloth binding, paper edges and subject line art. Chinese titles end and English subtitles start at shared positions (28% title row, 23% at widths up to 145px)."
+    editor: "670px dialog with live preview and a 44px minimum control height"
+    typography: "{typography.label}"
   blog-profile:
     directorySidebar: "sticky above 820px, 16px below navigation, independently scrolls when taller than the available viewport"
     layout: "114px background band, 96px circular avatar with soft shadow, adjustable cover crop"
     backgroundColor: "{colors.gold-soft}"
   navigation-shell:
+    viewerIdentity: "Viewer account name beside the site wordmark, slightly lowered, 12px #6b737c, one line"
     mobile: "64px scroll-direction bar through 820px; 26.4px icons with 13px side padding; left drawer, 280ms entry, warm-gold Contents heading"
     backgroundColor: "rgba(248,249,250,.76)"
     backdropFilter: "blur(20px) saturate(140%)"
@@ -273,7 +288,7 @@ NAV-009（2026-11-27）：主页及探索六个入口的顶部主导航共用ass
 
 NAV-010（同日，当前规则）取代以上不透明背景及原92px高度：姓名／导航整条材质为rgba(248,249,250,.76)磨砂玻璃，blur20px、saturate140%，下边两角16px、轻微下投影。独立navigation-shell按ResizeObserver实测高度占位，内层固定顶端，不挤动内容；desktop为69px（92px的3/4），820px以下通过顶部10px、导航上距7px、按钮最小32px／纵向内距2px压至约原高度3/4；字体大小、字形、水平间距不变，顶栏栏目字重600。下滑累计18px隐藏，上滑累计10px显示，靠近页首（高度+16px）始终显示；双向滑动均440ms cubic-bezier(.22,.61,.36,1)，替代首版180／240ms。菜单展开、键盘焦点或精细指针操作时保持显示，Tab恢复隐藏导航；隐藏时inert／aria-hidden防止焦点落入屏幕外。背景保持溢出，Home下拉不裁切。减少动态取消滑动，不支持backdrop-filter时使用不透明浅灰；图片／内容仍由原文件服务提供，不改变数据。共享navigation.js只监听页面滚动，探索转盘及Updates内部滚轮不触发显隐。真实内容较短时没有页面滚动，导航自然常显。当前局部验证见TASKS E65。
 
-首页与设置页的宽屏内容壳最大宽度均为（1480px），两侧总留白至少（96px），即每侧至少（48px）。首页与设置页复用左栏宽度（320px）和栏间距；左栏居中展示个人信息，右栏用于介绍与动态。页眉最小高度（92px），主内容顶部留白（34px），底部留白（48px）。照片保持宽高比（1:1）。导航栏目依次为 Home、研究方向、课程作业、个人博客、获奖、探索广场，设置继续位于其后。导航七项（含设置）在同一 Flex 容器内以 space-between 分配空间，项目边缘间距相同；不把设置单独放在导航外。
+首页与设置页的宽屏内容壳最大宽度均为（1480px），两侧总留白至少（96px），即每侧至少（48px）。首页与设置页复用左栏宽度（320px）和栏间距；左栏居中展示个人信息，右栏用于介绍与动态。页眉最小高度（92px），主内容顶部留白（34px），底部留白（48px）。照片保持宽高比（1:1）。导航栏目依次为 Home、研究方向、课程笔记、个人博客、获奖、探索广场，设置继续位于其后。导航七项（含设置）在同一 Flex 容器内以 space-between 分配空间，项目边缘间距相同；不把设置单独放在导航外。
 
 响应式规则直接来自现有媒体查询：
 - **1100px 及以下**：两侧总留白（56px），左栏（29%）、栏间距（36px）；导航改用元信息字号并压缩水平内边距，图标间距收紧。
@@ -472,8 +487,34 @@ Operate设置表面，继承克制、清晰、学术的白底／暖金系统、�
 
 画廊沿用文章目录的资料侧栏、字体及磨砂顶栏。侧栏「相册」沿用文章标签样式，列出「全部相册」及实际相册名称并标记当前项。总览省去相册与照片的汇总数量。照片按原比例排列在统一瀑布流中，每册一张照片叠加名称和张数作为入口，总览每册最多八张。默认三列，1600px 起四列，821–1100px 与 620px 及以下两列；常规间距 12px，手机 8px，圆角 6px。悬停或键盘聚焦时，照片以 440ms 缓动在原框内放大至 1.10 倍。减少动态时关闭变换。大图对话框支持方向键、Esc 和焦点返回。桌面「个人博客」链接进入文章，悬停或方向键打开下拉；手机可在抽屉展开「个人博客」，选择文章或画廊。总览的主操作为「新建相册」，册内为「添加照片」。点「编辑」后，总览只在相册封面显示删除图标，册内则在照片上显示。使用暖金色线描垃圾桶，按钮为 44px 方形并带读屏名称。大图中的删除入口也仅在相册内显示。
 
+## 课程笔记（COURSE-NOTES-002）
+
+课程目录沿用博客的白底、暖金、汉仪唐美人 55W、标题层级和资料侧栏。学期索引放在资料下方，手机上三项并排。右栏以学期为组，学期标题接细分隔线，右栏宽度超过 570px 时四列，较窄时两列。书封保留布纹书脊、层叠纸边和与科目相关的浅色线稿。选择封面打开示例笔记，关闭后回到原书。减少动态时取消平滑滚动与过渡。
+
+COURSE-NOTES-003 在管理员登录后显示「编辑」和「新增科目」。编辑模式下，书封右下标注「编辑」，整本书可操作。弹窗内左侧填写标题、英文名，右侧预览书封，下方切换本地线稿和 AI 插图。窄屏将英文名单独排在下一行。保留原书脊、布纹及标题样式，中文标题在固定区域底部对齐，英文副标题在下方顶部对齐。中文超过 6 字时缩小字号并向上换行，英文较长时向下换行，不改变中文标题位置。长书名限制展示行数，阅读窗口提供完整名称。
+
+编辑已有科目时，左下角的红色「删除科目」与右侧取消、保存分开。原生确认框显示学期和科目名。移除最后一本书后保留学期标题和索引，目录显示「本学期暂无科目」。
+
+COURSE-ART-001 在本地生成器下方用「微调线稿」折叠区展示当前颜色、主图和叠加图、密度及角度。展开后可直接选择参数，较窄或较矮的窗口在滑块旁补充同步缩略图，便于滚动后继续查看线稿。保留原有书封样式及八色配色。
+
+COURSE-NOTES-DETAILS 在 520px 阅读弹窗中显示学期、中英文名、课程概述和资料清单。保留概述换行，资料每行一项，示例笔记单列在下方。已登录的本机管理员可点右上角「编辑详情」，在原位填写两项内容。手机上弹窗内部可滚动。
+
+COURSE-READER-001 在课程弹窗右下方放置浅金色「进入」链接，编辑详情时隐藏。资料页保留主导航，正文列最大宽度 820px，左上可返回原书封。缩小的书封与学期、中英文名并排，下方按需显示概述、编号资料清单和示例笔记。网址使用金色下划线和右上箭头。
+
+COURSE-FILES-001 在「课程资料」右侧为管理员显示「＋ 添加资料」，纯文字项旁可关联文件。已关联的标题可直接打开预览，右侧标注格式，管理员另有移除操作。上传弹窗最大宽度 500px。预览弹窗最大宽度 1100px，手机全屏。顶部保留标题和右上角的浅金下载、关闭按钮，下方提供翻页、缩放和可滚动的阅读区。
+
 ## 手机主导航（NAV-012）
 
 网站图标（ICON-001，2026-11-28）采用用户提供图片的西瓜灯塔与绿色瓜皮，白底方形裁切，标签页不含 MELONHOUSE 小字。图标资源位于 public/assets/icons/ 与 public/favicon.ico；此为独立品牌资源，不改变页面配色、字体或布局令牌。
 
 820px 及以下使用约 64px 磨砂顶栏，手指上滑隐藏，下滑显示。左侧菜单和右侧主页图标均为 26.4px，点击区域为 48.4px，水平内边距为 13px，垂直内边距为 7.8px，必要时水平内边距适配安全区。抽屉顶部用浅金色 #f3ead7 显示分行标题「目录」与「Contents」，栏目列表移除 News。展开后白色菜单从左滑入，宽度为视口的 80% 且最多 320px，背景加暗，沿用站点暖金色和导航目录。可点击关闭按钮、遮罩或按 Escape 关闭，焦点回到菜单按钮。开启减少动态时直接显示菜单。桌面沿用滚动显隐和 Home 下拉。
+
+### 查看账号界面（AUTH-002）
+
+账号设置底部的「注销账号」以折叠区呈现，沿用设置页的细分隔线、52px 输入与 44px 操作区。展开后显示当前密码表单和红色确认按钮，提交时使用原生确认对话框。
+
+查看账号的名字以单行 12px 浅灰字显示于站长英文名右侧偏下，顶栏高度保持原值。可用空间不足时省略，账号设置显示完整名字。手机顶栏的姓名组位于菜单图标右侧。账号页复用原设置页的返回主页入口、320px 侧栏、54px 栏距、52px 圆角输入和浅金按钮。侧栏仅有当前项「账号」，620px 及以下置于表单上方。
+
+## 探索广场目的地选择页
+
+EXPLORE-UI-004（2026-12-21）将 8771 目的地选择页接入主工程。explore.html 默认显示 Choose a Destination，名称条、两组箭头与缩略图同步切换，大图或图下名称进入板块。优先读取已设置的图片，缺图时使用江南插画。Home 增加下拉箭头。原转盘保留在 explore.html?view=wheel。背景为暖金山雾，汉仪唐美人55W，主图圆角 12px，箭头 44px。切换淡入 220ms，减少动态时直接显示。
