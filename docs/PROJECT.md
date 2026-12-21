@@ -19,7 +19,7 @@
 | 项目 | 当前真实实现 |
 | --- | --- |
 | 页面 | `public/explore-manage.html` 设置内探索广场管理、`public/explore-edit.html` 卡牌编辑；`public/index.html` 首页、`public/settings.html` 设置页、`public/news-edit.html` 独立 News 新增／编辑页、`public/news.html` 全部新闻页、`public/updates-edit.html` 更新编辑页、`public/updates-manage.html` 更新管理页，原生 HTML |
-| 课程笔记 | `public/course-notes.html` 复用博客侧栏。登录编辑账号可在本机新增、删除科目，编辑中英文名并生成书封。直接点书封可查看课程概述和资料清单，本机管理员可在弹窗内编辑。所有读者均可点「进入」打开对应科目的资料页，地址按课程编号区分，返回时定位原书封。管理员可在本机添加课程文件，读者点文件词条可预览并下载原件。格式、预览依赖与发布步骤见[存储说明](STORAGE.md#课程文件与预览)。示例保留在页面脚本，变更与新增存入 `data/site.json` 的 `courseNotes`。生成方式见 [账号说明](AUTH.md)。 |
+| 课程笔记 | `public/course-notes.html` 复用博客侧栏。登录管理员账号可在正式站或本机新增、删除科目，编辑中英文名并生成书封。直接点书封可查看课程概述和资料清单，管理员可在弹窗内编辑。所有读者均可点「进入」打开对应科目的资料页，地址按课程编号区分，返回时定位原书封。管理员可添加课程文件，读者点文件词条可预览并下载原件。格式、预览依赖与发布步骤见[存储说明](STORAGE.md#课程文件与预览)。仅显示已保存的课程，不再混入前端示例。变更与新增存入 `data/site.json` 的 `courseNotes`。生成方式见 [账号说明](AUTH.md)。 |
 | 个人博客 | `public/blog.html` 和 `public/blog-article.html` 共用资料及标签侧栏。博客昵称、头像及背景在设置的「博客」中单独编辑，裁切位置与缩放随各图片保存，存入 `data/site.json` 的 `blogAppearance` 并纳入完整备份。设置侧栏「博客」下设个人信息与文章编辑。文章展示内容在 `data/site.json` 的 `blogArticles`，草稿与草稿封面在 `.local`，均纳入完整备份。已展示文章的评论和一级回复按文章 ID 保存在当前浏览器，演示使用独立记录。导航已开通，Updates 可链接文章目录。 |
 | 博客画廊 | `public/blog-gallery.html` 沿用博客资料侧栏，侧栏下方按实际相册名称列出浏览入口。统一瀑布流每册预览最多八张，可进入完整相册及浏览大图。本机在总览新建相册，进入相册后批量添加照片，并可在大图中移动照片。编辑模式在总览删除相册，在册内删除照片，删除相册时将册内照片移到「未分组」。正式画廊存入本机项目，完整 ZIP 包含照片；旧浏览器相册可显式导入。相册默认私有，单独导出所选公开相册；公网画廊只读，封面与瀑布流使用导出时生成的 WebP 缩略图，大图使用原始文件。 |
 | 样式 | 页面内嵌 CSS 与共享 news.css、首页与编辑预览共享 updates.css、更新编辑／管理共享 updates-editor.css、自定义属性、Grid／Flex 和媒体查询 |

@@ -1,26 +1,10 @@
 (() => {
   'use strict';
 
-  // Page-local examples only. Titles, topics and notes are inserted as text.
   const terms = [
-    { id: 'fall-2025', label: '2025 秋', courses: [
-      ['数学分析', 'Mathematical Analysis', 'pine', 'wave', '极限与函数值', '把一条直线上的一个点擦掉，再在同一横坐标的上方补一个点。沿着直线从左右两侧靠近，仍会趋向原来的高度。补上的点改变了函数值，却没有改变极限。'],
-      ['线性代数', 'Linear Algebra', 'clay', 'lattice', '行列式的几何意义', '把单位正方形的两条邻边分别拉长到原来的两倍和三倍，面积就变成原来的六倍。再做一次镜面反射，面积不变，行列式却会变号。'],
-      ['普通物理', 'General Physics', 'ocean', 'orbits', '圆周运动中的加速度', '匀速圆周运动中，速度的大小保持不变，方向却在不断改变。取相邻两点的速度向量作差，时间间隔越短，差向量的方向就越接近指向圆心的方向。'],
-      ['程序设计', 'Programming', 'ochre', 'tree', '二分查找', '在排好序的名单里查找姓名，先看中间一项，再决定保留左半边还是右半边。每次比较都能排除约一半的候选项，前提是名单按同一规则排序。']
-    ] },
-    { id: 'spring-2026', label: '2026 春', courses: [
-      ['概率论', 'Probability Theory', 'slate', 'bell', '条件概率', '掷一次公平的六面骰子。已知结果是偶数时，只剩下 2、4、6 三种等可能的结果，其中大于 3 的有两种，所以条件概率是三分之二。'],
-      ['离散数学', 'Discrete Mathematics', 'moss', 'graph', '一笔画与顶点的度', '一笔走完每条边且不重复时，途经的顶点每进入一次就要离开一次。因此，除了起点和终点，所有顶点连接的边数都必须是偶数。'],
-      ['数值分析', 'Numerical Analysis', 'wine', 'mesh', '用折线近似曲线', '在曲线上选取一组点，将相邻两点依次连接。曲线弯得越厉害，折线偏离曲线就可能越明显。在这些地方增加采样点，往往比均匀加密更有效。'],
-      ['电磁学', 'Electromagnetism', 'teal', 'field', '如何读电场线', '在电场线上选一点，该点的切线沿箭头的方向就是电场方向。两条电场线不能在电场非零的同一点交叉，否则那里就会有两个不同的电场方向。']
-    ] },
-    { id: 'fall-2026', label: '2026 秋', courses: [
-      ['复变函数', 'Complex Analysis', 'clay', 'rings', '复数乘法与旋转', '在复平面上，把一个非零复数乘以虚数单位，相当于将它绕原点逆时针旋转直角，长度保持不变。连续做四次，就回到了出发点。'],
-      ['数据结构', 'Data Structures', 'ocean', 'stack', '栈与队列', '一摞盘子通常从最上面拿起，最后放入的先取出，这就是栈。排队等车时，最先到达的人先上车，这就是队列。两者的区别在于取出元素的顺序。'],
-      ['微分方程', 'Differential Equations', 'pine', 'flow', '从斜率场看解曲线', '在平面上选取一组网格点，按照方程给出的斜率画出短线段。从一个初始点出发，顺着这些短线段的方向走，就能粗略勾勒出一条解曲线。'],
-      ['信号与系统', 'Signals and Systems', 'slate', 'signal', '叠加与相消', '两列振幅和频率相同的正弦波叠加时，如果波峰对着波峰，振幅会加倍。如果一列的波峰总对着另一列的波谷，两列波就会完全抵消。']
-    ] }
+    { id: 'fall-2025', label: '2025 秋' },
+    { id: 'spring-2026', label: '2026 春' },
+    { id: 'fall-2026', label: '2026 秋' }
   ];
 
   const dialog = document.querySelector('.sample-note');
@@ -39,8 +23,6 @@
   const deleteButton = document.querySelector('#course-delete');
   let canDelete = false;
   const status = document.querySelector('#course-status');
-  const samples = terms.flatMap(term => term.courses.map(([title, english, color, figure, topic, body]) =>
-    ({ id: 'sample-' + figure, termId: term.id, title, english, color, figure, topic, body, variant: 0 })));
   let catalog = { revision: 0, courses: [] };
   let editing = false, writable = false, aiAvailable = false, artWritable = false, loading = 0;
 
@@ -156,9 +138,6 @@
     const items = materialLines(course);
     document.querySelector('#reader-items').replaceChildren(...items.map(materialRow));
     document.querySelector('#reader-empty').hidden = !!items.length;
-    document.querySelector('#reader-note').hidden = !course.topic;
-    document.querySelector('#reader-topic').textContent = course.topic || '';
-    document.querySelector('#reader-body').textContent = course.body || '';
   }
 
   function showDetails() {
@@ -181,9 +160,6 @@
     list.replaceChildren(...items.map(item => element('li', '', item.title)));
     list.hidden = !items.length;
     document.querySelector('#note-empty').hidden = !!items.length;
-    document.querySelector('#note-sample').hidden = !course.topic;
-    document.querySelector('#note-title').textContent = course.topic ? '示例笔记 · ' + course.topic : '';
-    document.querySelector('#note-text').textContent = course.body || '';
     noteForm.hidden = true;
     details.hidden = false;
     noteEdit.hidden = !detailsWritable;
@@ -281,20 +257,11 @@
   });
 
   function render() {
-    courses = new Map(samples.map(c => [c.id, c]));
-    for (const saved of catalog.courses) {
-      const sample = courses.get(saved.id);
-      const same = sample && sample.title === saved.title && sample.english === saved.english;
-      courses.set(saved.id, same ? { ...sample, ...saved } : saved);
-    }
-    for (const id of catalog.deletedSamples || []) courses.delete(id);
+    courses = new Map(catalog.courses.map(course => [course.id, course]));
     if (readerId !== null) return renderReader(courses.get(readerId));
     edit.hidden = add.hidden = !writable;
     edit.setAttribute('aria-pressed', String(editing));
     edit.textContent = editing ? '完成' : '编辑';
-    const label = document.querySelector('#sample-label');
-    label.hidden = writable || ![...courses.values()].some(c => c.topic);
-    label.textContent = catalog.courses.length ? '含示例课程' : '示例课程';
     for (const { row, term, count } of groups) {
       const items = [...courses.values()].filter(c => c.termId === term.id);
       count.textContent = String(items.length);
@@ -356,7 +323,7 @@
       detailsWritable = writable = editing = false;
       deleteButton.hidden = true;
       render();
-      notify(status, '课程目录读取失败，当前显示上次加载的内容或示例。请刷新重试。');
+      notify(status, '课程目录读取失败，请刷新重试。');
     }
   }
 
