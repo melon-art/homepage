@@ -140,6 +140,7 @@
   }
   window.SiteStorage = {
     ready, refresh, assertWritable,
+    get online() { return state?.online === true; },
     get mode() { return mode; }, get isViewer() { return state?.user?.role === 'viewer'; }, get canEdit() { return !!state?.canEdit && !failure; },
     get initialized() { return !!state?.initialized; }, get profileVersion() { return state?.profileRevision; },
     get englishName() { return ((mode === 'pending' ? legacy?.profile : state?.profile)?.englishName || '').trim().slice(0, 80); },
@@ -217,7 +218,9 @@
     const readOnly = !state?.canEdit || !!failure;
     applyAccessState();
     const note = document.querySelector('#storage-note, #news-storage-note, .up-note');
-    if (note) note.textContent = failure ? failure.message : readOnly ? '当前为只读预览。编辑请使用电脑的本机地址；内容来自本地文件。' : state.initialized ? '保存到本地项目文件，不上传 GitHub。修改后各设备重新打开页面即可读取。' : '先备份并迁移当前浏览器的数据，再开始文件保存。原浏览器数据会保留。';
+    if (note) note.textContent = failure ? failure.message : readOnly ? '当前为只读预览，请登录管理员账号编辑。'
+      : state.online ? '直接保存到服务器。公开内容保存后立即生效，草稿仅管理员可见。'
+      : state.initialized ? '仅保存到本机项目，不会更改正式网站。' : '先备份并迁移当前浏览器的数据，再开始文件保存。原浏览器数据会保留。';
     if (failure || !state?.initialized) {
       const banner = node('div', '', 'storage-banner'); banner.setAttribute('role', 'status');
       banner.append(node('span', failure ? failure.message : state?.canEdit ? '本地文件尚未初始化，已有浏览器内容仍保留。' : '等待电脑迁移已有资料，完成后刷新即可预览。'));
@@ -226,6 +229,10 @@
       new ResizeObserver(() => document.documentElement.style.setProperty('--storage-banner-height', banner.offsetHeight + 'px')).observe(banner);
     }
     const form = document.querySelector('#profile-form');
+    if (form && state?.online) {
+      if (readOnly) form.inert = true;
+      return;
+    }
     if (form) {
       const panel = node('section', '', 'storage-panel'); panel.setAttribute('aria-labelledby', 'storage-title');
       const title = node('h2', '本地数据'); title.id = 'storage-title'; panel.append(title);

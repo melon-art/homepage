@@ -213,12 +213,14 @@
     heading.textContent = overview ? '画廊' : album?.name || '相册暂不可用';
     document.title = `${heading.textContent} · 个人博客`;
     albumBack.hidden = overview;
-    importLegacy.hidden = !writable || !overview;
+    importLegacy.hidden = !localOnly || !writable || !overview;
     visibility.hidden = !writable || !album || album.id === 'unfiled';
     visibility.setAttribute('aria-pressed', String(Boolean(album?.public)));
     visibility.textContent = album?.public ? '改为私有' : '设为公开';
     visibilityHelp.hidden = visibility.hidden;
-    visibilityHelp.textContent = album?.public
+    visibilityHelp.textContent = SiteStorage.online
+      ? (album?.public ? '这本相册已公开，新增照片会立即展示。' : '仅管理员可见。设为公开后，访客可以查看整本相册。')
+      : album?.public
       ? '已选为公开。下次发布画廊时同步这本相册及册内照片。'
       : '当前为私有。设为公开后，下次发布画廊时会同步整本相册。';
     newAlbum.hidden = !writable || !overview;
@@ -308,10 +310,11 @@
   async function initializePhotos() {
     try {
       let value;
-      if (localOnly) {
-        await SiteStorage.ready;
+      await SiteStorage.ready;
+      if (localOnly || SiteStorage.online) {
         writable = SiteStorage.canEditGallery && SiteStorage.initialized;
         if (writable) value = await SiteStorage.blogGallery();
+        if (SiteStorage.online) uploadHelp.textContent = '可多选 JPG／PNG／WebP，每张 ≤10 MB。照片保存到服务器。';
       }
       if (!value) {
         const response = await fetch('data/gallery.published.json', { cache: 'no-cache' });
@@ -382,11 +385,12 @@
   visibility.addEventListener('click', async () => {
     const album = findAlbum(activeAlbum);
     if (busy || !writable || !album || album.id === 'unfiled') return;
+    if (SiteStorage.online && !album.public && !confirm('立即向所有访客公开这本相册及其中的照片？')) return;
     setBusy(true);
     try {
       await save('visibility', { id: album.id, public: !album.public });
       renderGallery();
-      report('已保存公开状态，发布站点画廊后生效。');
+      report(SiteStorage.online ? '相册可见范围已更新。' : '已保存本机相册的公开状态。');
     } catch (error) { report(error.message, true); }
     finally { setBusy(false); }
   });

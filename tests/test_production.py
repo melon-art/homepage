@@ -1,3 +1,4 @@
+import base64
 from contextlib import closing
 from http.client import HTTPConnection
 import json
@@ -7,6 +8,8 @@ import threading
 import unittest
 
 from server.production import create_server
+from server.online_store import OnlineStore
+from server.deploy_ecs import live_config, proxy_config
 
 
 class PublishedSiteTest(unittest.TestCase):
@@ -15,13 +18,18 @@ class PublishedSiteTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
         (root / 'public/data').mkdir(parents=True)
-        (root / 'public/data/site.published.json').write_text('{"revision":7,"canEdit":true}')
+        self.root = root
+        (root / 'public/data/site.published.json').write_text(json.dumps(dict(
+            schemaVersion=1, initialized=True, revision=7, profileRevision=2, profile={}, news=[],
+            updates=[], blogArticles=[], explore=[])))
+        (root / 'public/data/gallery.published.json').write_text('{"albums":[],"photos":[]}')
         (root / 'public/settings.html').write_text('private')
         (root / 'data').mkdir()
         (root / 'data/site.json').write_text('{"revision":8}')
         self.http = create_server(root / 'state/accounts.sqlite3', root, 0)
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
         self.addCleanup(self.http.auth.close)
+        self.addCleanup(self.http.store.process_lock.close)
         self.addCleanup(self.http.server_close)
         self.addCleanup(self.http.shutdown)
 
@@ -35,15 +43,14 @@ class PublishedSiteTest(unittest.TestCase):
             response = client.getresponse()
             return response.status, response.headers, response.read()
 
-    def test_published_admin_manages_accounts_only(self):
+    def test_published_admin_manages_accounts_and_content(self):
         auth = self.http.auth
         auth.create_user('admin', 'password1', 'editor')
         auth.create_user('reader', 'password1')
         def login(username):
             return self.request('/api/auth/login', {'username': username, 'password': 'password1'})[1]['Set-Cookie'].split(';')[0]
         admin, viewer = login('admin'), login('reader')
-        for cookie, target in [('', '/login.html'), (viewer, '/account-settings.html'),
-                               (admin, '/account-settings.html')]:
+        for cookie, target in [('', '/login.html'), (viewer, '/account-settings.html')]:
             status, headers, _ = self.request('/settings.html?v=20261222-1', cookie=cookie)
             self.assertEqual(status, 302)
             self.assertEqual(headers['Location'], target + '?v=20261222-1')
@@ -61,10 +68,106 @@ class PublishedSiteTest(unittest.TestCase):
         self.assertEqual(self.request('/api/auth/role', change, admin)[0], 200)
         promoted = login('reader')
         self.assertEqual(self.request('/api/auth/accounts', cookie=promoted)[0], 200)
-        self.assertFalse(json.loads(self.request('/api/state', cookie=promoted)[2])['canEdit'])
+        self.assertTrue(json.loads(self.request('/api/state', cookie=promoted)[2])['canEdit'])
+        self.assertEqual(self.request('/settings.html', cookie=promoted)[2], b'private')
+        self.assertEqual(self.request('/api/profile', {}, promoted)[0], 409)
+        row = next(r for r in json.loads(self.request('/api/auth/accounts', cookie=admin)[2])['accounts']
+                   if r['username'] == 'reader')
+        self.assertEqual(self.request('/api/auth/role', dict(change, role='viewer', version=row['version']), admin)[0], 200)
         self.assertEqual(self.request('/api/profile', {}, promoted)[0], 403)
 
-    def test_only_snapshot_and_account_operations(self):
+    def admin(self):
+        self.http.auth.create_user('admin', 'password1', 'editor')
+        return self.request('/api/auth/login', {'username': 'admin', 'password': 'password1'})[1]['Set-Cookie'].split(';')[0]
+
+    def test_live_profile_persists_without_touching_checkout(self):
+        admin = self.admin()
+        change = dict(expected=2, value=dict(name='Online'))
+        for headers in [dict(Origin=''), dict(Host='localhost'), {'X-Forwarded-Proto': 'http'}]:
+            self.assertEqual(self.request('/api/profile', change, admin, **headers)[0], 403)
+        self.assertEqual(self.request('/api/profile', change)[0], 403)
+        self.assertEqual(self.request('/api/profile', change, admin)[0], 200)
+        self.assertEqual(self.request('/api/profile', change, admin)[0], 409)
+        for path in ('/data/site.json', '/api/state', '/data/site.published.json'):
+            state = json.loads(self.request(path)[2])
+            self.assertEqual(state['profile']['name'], 'Online')
+            self.assertFalse(state['canEdit'])
+        self.assertEqual(self.request('/api/export', cookie=admin)[0], 404)
+        for action in ('migrate', 'initialize', 'course-cover'):
+            self.assertEqual(self.request('/api/' + action, {}, admin)[0], 403)
+        self.assertEqual((self.root / 'data/site.json').read_text(), '{"revision":8}')
+        self.assertTrue(list(self.http.store.root.glob('.local/backups/save-*/site.json')))
+        self.http.store.process_lock.close()
+        (self.root / 'public/data/site.published.json').write_text('{}')
+        store = OnlineStore(self.http.store.root, self.root / 'public')
+        self.addCleanup(store.process_lock.close)
+        self.assertEqual(store.state()['profile']['name'], 'Online')
+
+    def test_drafts_and_gallery_remain_private(self):
+        admin = self.admin()
+        image = dict(name='img.webp', data='data:image/webp;base64,' + base64.b64encode(b'RIFF0000WEBPphoto').decode())
+        article = dict(title='note', status='published', publishedAt='2026-12-22', body='text', cover=image)
+        state = json.loads(self.request('/api/blog-articles', dict(value=article), admin)[2])
+        item = state['blogArticles'][0]
+        cover = '/' + item['cover']['path']
+        self.assertEqual(self.request(cover)[0], 200)
+        article.update(status='draft', id=item['id'])
+        draft = json.loads(self.request('/api/blog-articles', dict(value=article, expected=item['updatedAt']), admin)[2])
+        private = '/' + draft['blogArticles'][0]['cover']['path']
+        self.assertEqual(self.request(cover)[0], 404)
+        self.assertEqual(self.request(private)[0], 403)
+        self.assertEqual(self.request(private, cookie=admin)[0], 200)
+        self.assertFalse(json.loads(self.request('/api/state')[2])['blogArticles'])
+        def gallery(action, revision, **value):
+            result = self.request('/api/blog-gallery', dict(action=action, expected=revision, value=value), admin)
+            self.assertEqual(result[0], 200)
+            return json.loads(result[2])['blogGallery']
+        gallery('create-album', 0, id='album', name='album')
+        photo = gallery('add-photo', 1, id='photo', albumId='album', image=image, width=1, height=1)['photos'][0]
+        api = '/' + photo['image']['path']
+        public = api.replace('api/gallery-assets', 'assets/gallery-published')
+        self.assertEqual(self.request(api)[0], 403)
+        self.assertEqual(self.request(public)[0], 404)
+        gallery('visibility', 2, id='album', public=True)
+        self.assertEqual(self.request(public)[0], 200)
+        gallery('visibility', 3, id='album', public=False)
+        self.assertEqual(self.request(public)[0], 404)
+        self.assertFalse(json.loads(self.request('/data/gallery.published.json')[2])['photos'])
+
+    def test_course_upload_range_and_removal(self):
+        admin = self.admin()
+        data = b'%PDF-1.7\n%%EOF'
+        item = dict(action='add-file', id='sample-wave', termId='fall-2025', title='math',
+                    english='Math', color='pine', figure='wave', variant=2, fileTitle='note',
+                    upload=dict(name='note.pdf', data=base64.b64encode(data).decode()),
+                    firstPage=dict(pages=2, data='data:image/webp;base64,' + base64.b64encode(b'RIFF0000WEBPimg').decode()))
+        payload = dict(value=item, expected=0)
+        self.assertEqual(self.request('/api/course-notes', payload)[0], 403)
+        response = self.request('/api/course-notes', payload, admin)
+        self.assertEqual(response[0], 200)
+        catalog = json.loads(response[2])['courseNotes']
+        entry = catalog['courses'][0]['files'][0]
+        path = '/' + entry['file']['path']
+        self.assertEqual(self.request('/' + entry['firstPage']['path'])[0], 200)
+        status, headers, body = self.request(path, Range='bytes=2-5')
+        self.assertEqual((status, body), (206, data[2:6]))
+        self.assertEqual(headers['Content-Range'], 'bytes 2-5/' + str(len(data)))
+        self.assertEqual(self.request(path, Range='bytes=999-')[0], 416)
+        item.update(action='remove-file', fileId=entry['id'])
+        payload['expected'] = catalog['revision']
+        self.assertEqual(self.request('/api/course-notes', payload, admin)[0], 200)
+        self.assertEqual(self.request(path)[0], 404)
+
+    def test_tls_alias_replaced_once(self):
+        block = 'server { location = /data/site.json { alias /var/www/site/public/data/site.published.json; } }'
+        updated = live_config(block + block, 8, Path('/var/www/site'))
+        self.assertTrue(updated.endswith(block))
+        self.assertEqual(updated.count('alias '), 1)
+        self.assertEqual(live_config(updated, 8, Path('/var/www/site')), updated)
+        self.assertIn('location = /data/site.json', proxy_config())
+        self.assertNotIn('error_page 502', proxy_config())
+
+    def test_viewer_reads_public_content_and_manages_own_account(self):
         state = json.loads(self.request('/api/state', Host='localhost')[2])
         self.assertEqual(state['revision'], 7)
         self.assertIsNone(state['user'])

@@ -1,12 +1,24 @@
-# 本地文件保存
+# 网站内容保存
+
+## 正式站在线编辑（ONLINE-001）
+
+melatius.love 使用服务器内容作为唯一正式版本。本机 8765 保留原文件与独立预览，修改本机资料不会同步到正式站。更新正式站代码时不再导出或提交本机内容。下方 GitHub Pages 及画廊快照流程仅适用于独立的静态副本。
+
+管理员登录正式站后可修改基本信息、News、Updates、博客、相册、探索卡牌和课程笔记。保存公开内容即生效。文章及 Updates 的草稿、未分组照片和私有相册仅管理员可读取。新相册默认私有，公开后新增照片立即可见。已公开内容在外部缓存、旧静态副本、Git 历史及读者设备上的副本不随撤下消失。
+
+首次切换时从 ECS 现有两个公开快照复制内容与附件，逐份核对 SHA-256。服务器数据位于 `/var/lib/melatius-accounts/content/`，其中 `data/site.json` 包含相册管理数据，绝不能把这个目录作为静态根目录。对外由服务筛选可见记录和附件。草稿及其附件分别保存在 `.local/drafts.json` 和 `.local/uploads/`，相册原图在 `.local/gallery-uploads/`，其他附件在 `assets/uploads/`。写入前保存上一版 JSON 至 `.local/backups/`，历史附件不自动清理。首次安装有 initial 备份。上述备份与原件在同一台机器上，建议另行做受保护的异地备份。恢复时先停止服务并保全整个目录，再恢复同一版本的两份 JSON 和被引用的附件。不可将备份上传 Git 或静态网站。
+
+服务器支持上传 PDF、JPG 和 PNG 课程资料，单份 ≤50 MB。浏览器在上传 PDF 前尝试生成首页 WebP。失败时仍可使用 PDF.js 分段加载。Word 和 PowerPoint 需先导出 PDF。本机原有 Office 转换及 AI 插图仅在本机可用。
+
+## 本机文件保存与历史静态流程
 
 ## GitHub Pages 同步（2026-11-27，DEPLOY-002）
 
-现行方案为本机编辑、公开内容快照发布，域名为 https://melatius.love/ 。公网 Pages 不运行 Python，也不能直接保存设置。双击 start-local.cmd 后在 http://127.0.0.1:8765/ 编辑并保存，原数据继续留在 data/site.json、assets/uploads 和 .local；建议定期下载完整 ZIP 并异地备份。博客评论仍仅保存在当前浏览器，不是共享评论。
+此前静态方案为本机编辑、公开内容快照发布。公网 Pages 不运行 Python，也不能直接保存设置。双击 start-local.cmd 后在 http://127.0.0.1:8765/ 编辑并保存，原数据继续留在 data/site.json、assets/uploads 和 .local；建议定期下载完整 ZIP 并异地备份。博客评论仍仅保存在当前浏览器，不是共享评论。
 
 准备同步时在项目根目录运行 `python server/export_public.py`。它只读取本机展示内容，生成 public/data/site.published.json 和 public/assets/published/ 内的引用附件；Updates／文章仅导出 published 状态，不读 .local、不复制无引用附件，不改原数据。快照中的资料、联系方式、News、展示内容及附件会公开，且会进入公开仓库历史。完整 ZIP 包含私有草稿，不能用来发布。
 
-检查快照差异后，将代码和上述公开快照提交并推送到 main。GitHub Actions 构建探索模块，将 site.published.json 复制为部署产物内的 data/site.json，然后发布 public/。因此本机点击保存不会自动上线；每次要让域名网站更新，需重新导出、提交、推送并等待部署成功。原始 data/site.json、assets/uploads、.local 继续 Git 忽略。后文“仅空白模板／不上传”的描述为此前 FILE-001 范围，当前增加了用户明确授权的公开快照。
+检查快照差异后，将代码和上述公开快照提交并推送到 main。GitHub Actions 构建探索模块，将 site.published.json 复制为部署产物内的 data/site.json，然后发布 public/。因此本机点击保存不会自动上线；独立静态副本按需重新导出和部署。原始 data/site.json、assets/uploads、.local 继续 Git 忽略。后文“仅空白模板／不上传”的描述为此前 FILE-001 范围，当前增加了用户明确授权的公开快照。
 
 FILE-001，2026-11-04。只在电脑本地保存，不执行Git提交或上传GitHub。首次迁移必须从原浏览器、原来源地址读取旧内容；测试使用隔离样例，不会代替迁移真实资料。
 
@@ -14,7 +26,7 @@ FILE-001，2026-11-04。只在电脑本地保存，不执行Git提交或上传Gi
 
 在原浏览器打开本机 `http://127.0.0.1:8765/blog-gallery.html`。已有照片可点「导入旧相册」，从原浏览器复制到项目。数据存入 `data/site.json` 的 `blogGallery`，原图保存在 `.local/gallery-uploads/`，并随完整 ZIP 备份。导入相册和新建相册默认私有。
 
-在本机先安装导出依赖 `python -m pip install -r server/requirements-export.txt`，随后进入相册点「设为公开」，再执行 `python server/export_public.py --gallery-only`。导出同时生成长边不超过 768 像素的 WebP 缩略图，保留原图；首次安装依赖只需执行一次。它仅更新 `public/data/gallery.published.json` 和 `public/assets/gallery-published/`，现有首页、文章和资料快照独立。核对选中的相册和图片后，提交公开文件到 GitHub 并部署到阿里云 ECS。撤下相册也需重新导出和部署。已发布照片可能仍在 Git 历史或访客缓存中。
+在本机先安装导出依赖 `python -m pip install -r server/requirements-export.txt`，随后进入相册点「设为公开」，再执行 `python server/export_public.py --gallery-only`。导出同时生成长边不超过 768 像素的 WebP 缩略图，保留原图；首次安装依赖只需执行一次。它仅更新 `public/data/gallery.published.json` 和 `public/assets/gallery-published/`，现有首页、文章和资料快照独立。核对选中的相册和图片后，仅在用户明确需要更新独立静态副本时提交到 GitHub。撤下相册也需重新导出和部署。已发布照片可能仍在 Git 历史或访客缓存中。
 
 ## 日常使用
 

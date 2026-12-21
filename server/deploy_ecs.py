@@ -79,20 +79,41 @@ def proxy_config():
         expires 30d;
         try_files $uri =404;
     }
-    location ^~ /assets/published/ {
-        expires 30d;
-        try_files $uri =404;
-    }
-    location = /api/state {
-        proxy_intercept_errors on;
-        error_page 502 503 504 = /data/site.published.json;
+    location ^~ /api/ {
+        client_max_body_size 80m;
+        proxy_read_timeout 120s;
     """ + proxy + """}
     location ^~ /api/auth/ {
         limit_req zone=melatius_accounts burst=12 nodelay;
         limit_req_status 429;
         client_max_body_size 2m;
     """ + proxy + '}\n' + ''.join(
+        '    location ^~ /assets/' + folder + '/ {' + proxy + '}\n'
+        for folder in ('uploads', 'published', 'gallery-published')) + ''.join(
+        '    location = /data/' + file + ' {' + proxy + '}\n'
+        for file in ('site.json', 'site.published.json', 'gallery.published.json')) + ''.join(
         '    location = /' + page + '.html {' + proxy + '}\n' for page in pages)
+
+
+def live_config(text, position, root):
+    # Replace only the historical alias inside the selected TLS site.
+    depth = 1
+    for brace in re.finditer('[{}]', re.sub(r'#[^\n]*', lambda m: ' ' * len(m[0]), text[position:])):
+        depth += 1 if brace.group() == '{' else -1
+        if not depth:
+            break
+    if depth:
+        raise RuntimeError('Missing site block end')
+    end = position + brace.start()
+    body = text[position:end]
+    alias = re.escape((root / 'public/data/site.published.json').as_posix())
+    body = re.sub(r'location\s+=\s+/data/site\.json\s*\{[^{}]*?\balias\s+' + alias + r'\s*;[^{}]*\}', '', body)
+    if re.search(r'location\s+=\s+/data/site\.json\s*\{', body):
+        raise RuntimeError('Unexpected site.json route')
+    directive = f'include {INCLUDE};'
+    if directive not in body:
+        body = '\n    ' + directive + '\n' + body
+    return text[:position] + body + text[end:]
 
 
 def service_config(root):
@@ -117,7 +138,7 @@ WantedBy=multi-user.target
 """
 
 
-def check_live(snapshot):
+def check_live(minimum_revision):
     def get(path):
         return run('curl', '--noproxy', '*', '--resolve', 'melatius.love:443:127.0.0.1',
                    '-fsS', '--max-time', '8', 'https://melatius.love/' + path)
@@ -126,8 +147,9 @@ def check_live(snapshot):
         try:
             state = json.loads(get('api/state'))
             if (state.get('user', 1) is None and state.get('canEdit') is False
-                    and state.get('revision') == snapshot['revision']
-                    and json.loads(get('data/site.json')) == snapshot
+                    and state.get('online') is True and state.get('revision', -1) >= minimum_revision
+                    and json.loads(get('data/site.json'))['revision'] == state['revision']
+                    and 'albums' in json.loads(get('data/gallery.published.json'))
                     and json.loads(get('api/auth/me')) == {'user': None, 'canManageAccounts': False}
                     and 'management-link' in get('account-settings.html')
                     and 'showManagement' in get('assets/js/auth.js')
@@ -154,12 +176,15 @@ def deploy(commit, source):
         git('fetch', '--no-tags', source, 'refs/heads/main')
         git('merge-base', '--is-ancestor', previous, commit)
         git('merge-base', '--is-ancestor', commit, 'FETCH_HEAD')
+    live = Path('/var/lib/melatius-accounts/content/data/site.json')
     published = root / 'public/data/site.published.json'
-    public_data = root / 'public/data/site.json'
-    if public_data.is_symlink() and public_data.resolve() != published:
-        raise RuntimeError('Unexpected data symlink')
-    if public_data.exists() and json.loads(public_data.read_bytes()) != json.loads(published.read_bytes()):
-        raise RuntimeError('Server data differs from current published snapshot')
+    if not live.exists():
+        if INCLUDE.exists() and 'location = /data/site.json' in INCLUDE.read_text():
+            raise RuntimeError('Missing live content. Restore a backup before deploying.')
+        if previous != commit and git('diff', '--name-only', previous, commit, '--', 'public/data', 'public/assets/published', 'public/assets/gallery-published'):
+            raise RuntimeError('First cutover must preserve the existing public snapshot')
+    minimum_revision = json.loads((live if live.exists() else published).read_bytes())['revision']
+    updated_config = live_config(text, position, root)
     for path in (UNIT, LIMIT, INCLUDE):
         if path.exists() and not path.read_text().startswith(MARK):
             raise RuntimeError(f'Unmanaged configuration: {path}')
@@ -169,28 +194,23 @@ def deploy(commit, source):
     print('Backup:', backup, 'Previous:', previous, flush=True)
     (backup / 'commit').write_text(previous)
     files = [config, UNIT, LIMIT, INCLUDE]
-    if not public_data.is_symlink():
-        files.append(public_data)
     for path in files:
         if path.exists():
             shutil.copy2(path, backup / path.name)
     try:
         if previous != commit:
             git('merge', '--ff-only', commit)
-        if not public_data.is_symlink():
-            shutil.copyfile(published, public_data)
         UNIT.write_text(service_config(root))
         LIMIT.write_text(MARK + '\nlimit_req_zone $binary_remote_addr zone=melatius_accounts:1m rate=3r/s;\n')
         INCLUDE.parent.mkdir(exist_ok=True)
         INCLUDE.write_text(proxy_config())
-        directive = f'include {INCLUDE};'
-        if directive not in text:
-            config.write_text(text[:position] + '\n    ' + directive + '\n' + text[position:])
+        if updated_config != text:
+            config.write_text(updated_config)
         run('nginx', '-t')
         run('systemctl', 'daemon-reload')
         run('systemctl', 'restart', SERVICE)
         run('systemctl', 'reload', 'nginx')
-        check_live(json.loads(published.read_bytes()))
+        check_live(minimum_revision)
         run('systemctl', 'enable', SERVICE)
     except BaseException:
         print('Rolling back to', previous, flush=True)

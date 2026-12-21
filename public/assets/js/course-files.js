@@ -22,6 +22,10 @@
     course = current;
     revision = version;
     allowed = writable && !!current;
+    if (SiteStorage.online) {
+      input.accept = '.pdf,.jpg,.jpeg,.png';
+      byId('material-help').textContent = '支持 PDF、JPG 和 PNG，每份不超过 50 MB。Office 文档请先导出为 PDF。保存后所有读者均可下载原件。';
+    }
     add.hidden = !allowed;
     message(status, admin && !writable ? '请重启本地网站服务并刷新，再添加资料。' : '');
     byId('material-save').disabled = !allowed;
@@ -46,6 +50,10 @@
     message(feedback);
     const file = input.files[0];
     if (!file) return;
+    if (SiteStorage.online && !/\.(pdf|jpe?g|png)$/i.test(file.name)) {
+      input.value = '';
+      return message(feedback, '线上支持 PDF、JPG 和 PNG，请先将 Office 文档导出为 PDF。');
+    }
     if (!/\.(pdf|pptx?|jpe?g|png|docx?)$/i.test(file.name) || !file.size || file.size > 50 * 1024 * 1024) {
       input.value = '';
       return message(feedback, '请选择支持的格式，文件不能为空或超过 50 MB。');
@@ -62,6 +70,27 @@
       reader.readAsDataURL(file);
     });
   }
+  async function makeFirstPage(file) {
+    let task;
+    try {
+      const engine = await import(vendor + 'pdf.min.js');
+      engine.GlobalWorkerOptions.workerSrc = vendor + 'pdf.worker.min.js';
+      task = engine.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false,
+        cMapUrl: vendor + 'cmaps/', cMapPacked: true, standardFontDataUrl: vendor + 'standard_fonts/', wasmUrl: vendor + 'wasm/' });
+      const doc = await task.promise;
+      const sheet = await doc.getPage(1);
+      const { width, height } = sheet.getViewport({ scale: 1 });
+      const viewport = sheet.getViewport({ scale: Math.min(1600 / width, 2400 / height) });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      await sheet.render({ canvas, viewport }).promise;
+      const data = canvas.toDataURL('image/webp', .84);
+      if (data.startsWith('data:image/webp;base64,') && data.length <= 6 * 1024 * 1024) return { data, pages: doc.numPages };
+    } catch (_) {
+      // The original remains readable via PDF.js even if this browser cannot encode a preview.
+    } finally { task?.destroy(); }
+  }
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (!allowed || busy || !draft) return;
@@ -71,10 +100,11 @@
     busy = form.querySelector('fieldset').disabled = true;
     message(feedback, /\.(docx?|pptx?)$/i.test(file.name) ? '正在本机生成预览并保存，请稍候…' : '正在保存…');
     try {
+      const firstPage = SiteStorage.online && /\.pdf$/i.test(file.name) ? await makeFirstPage(file) : undefined;
       const upload = { name: file.name, data: await readFile(file) };
       await SiteStorage.saveCourse({
         action: 'add-file', id, termId, title: draft.course.title, english, color, figure, variant,
-        fileTitle: title, upload
+        fileTitle: title, upload, firstPage
       }, draft.revision);
       editor.close();
     } catch (error) {
@@ -241,7 +271,7 @@
         try { await img.decode(); } finally { URL.revokeObjectURL(img.src); }
         if (ticket !== session) return;
         picture = img;
-      } else if (/^assets\/published\/[a-f0-9]{64}\.webp$/.test(entry.firstPage?.path) &&
+      } else if (/^assets\/(uploads|published)\/[a-f0-9]{64}\.webp$/.test(entry.firstPage?.path) &&
                  Number.isSafeInteger(entry.firstPage.pages) && entry.firstPage.pages > 0) {
         const img = new Image();
         img.alt = '第 1 页';

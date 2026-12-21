@@ -122,7 +122,7 @@
       history.replaceState(null, '', 'blog-articles-settings.html?id=' + escapeId(saved.id));
       document.querySelector('#article-settings-title').textContent = '文章编辑';
       initForm(saved);
-      report(targetStatus === 'published' ? '文章已保存，并在本地博客展示。' : '草稿已保存。');
+      report(targetStatus === 'published' ? (SiteStorage.online ? '文章已在网站展示。' : '文章已保存，并在本地博客展示。') : '草稿已保存。');
     } catch (error) {
       report(error.message, true);
     } finally {

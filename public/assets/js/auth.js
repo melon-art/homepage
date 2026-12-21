@@ -122,7 +122,7 @@
             const name = '「' + username + '」（#' + id + '）';
             const message = admin
               ? '确定撤销' + name + '的管理员权限？对方将恢复为普通用户。'
-              : '确定将' + name + '设为管理员？对方重新登录后可以查看全部账号、修改他人权限，并在本机管理网站内容。';
+              : '确定将' + name + '设为管理员？对方重新登录后可以管理全部账号和网站内容，包括草稿及私有相册。';
             if (confirm(message)) load({ actorId, id, version, role: admin ? 'viewer' : 'editor' });
           });
         }

@@ -55,7 +55,7 @@
       const back = document.querySelector('.back-link');
       back.href = returnTarget;
       back.lastChild.textContent = '返回新闻列表';
-      document.querySelector('#news-storage-note').textContent = '保存后返回新闻列表。News 与附件保存在本地项目文件，不上传 GitHub。';
+      document.querySelector('#news-storage-note').textContent = SiteStorage.online ? '保存后立即公开 News 和附件，并返回新闻列表。' : '保存后返回新闻列表。News 与附件仅保存在本地项目文件。';
     }
     let original;
     const assetErrors = { image: false, file: false };

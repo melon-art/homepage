@@ -664,7 +664,7 @@ class Store:
                               *site.get('courseNotes', {}).get('courses', []),
                               *(item for course in site.get('courseNotes', {}).get('courses', [])
                                 for item in course.get('files', []))]:
-                    for key in ('photo', 'cv', 'avatar', 'background', 'image', 'file', 'cover', 'preview'):
+                    for key in ('photo', 'cv', 'avatar', 'background', 'image', 'file', 'cover', 'preview', 'firstPage'):
                         asset = value.get(key)
                         if isinstance(asset, dict) and asset['path'] not in assets:
                             assets.add(asset['path'])
@@ -687,7 +687,8 @@ class Handler(SimpleHTTPRequestHandler):
     }
 
     def __init__(self, request, client_address, server):
-        super().__init__(request, client_address, server, directory=str(server.store.root / 'public'))
+        self.public_root = getattr(server, 'public_root', server.store.root / 'public')
+        super().__init__(request, client_address, server, directory=str(self.public_root))
 
     def log_message(self, format, *args):
         # Do not log request bodies, tokens, contact data or query strings.
@@ -719,7 +720,6 @@ class Handler(SimpleHTTPRequestHandler):
         return None
 
     def current_user(self):
-        # The published service limits the content role independently of account management.
         return self.account_user()
 
     def can_edit(self):
@@ -727,6 +727,9 @@ class Handler(SimpleHTTPRequestHandler):
         return bool(user and user['role'] == 'editor')
 
     def account_management_origin(self):
+        return self.is_editor()
+
+    def course_editor_origin(self):
         return self.is_editor()
 
     def auth_accounts(self, *, update=False):
@@ -753,12 +756,12 @@ class Handler(SimpleHTTPRequestHandler):
     def editor_state(self, state, user):
         editor = bool(user and user['role'] == 'editor')
         local_token = self.server.token if editor and self.is_editor() else None
-        can_edit_courses = editor and bool(user.get('id')) and self.is_editor()
+        can_edit_courses = editor and bool(user.get('id')) and self.course_editor_origin()
         return dict(state, canEdit=editor, canEditGallery=editor, token=local_token, user=user,
                     canEditCourses=can_edit_courses, canEditCourseDetails=can_edit_courses,
                     canEditCourseArt=can_edit_courses, canDeleteCourses=can_edit_courses,
                     canEditCourseFiles=can_edit_courses,
-                    canGenerateCourseImage=can_edit_courses and course_cover.available())
+                    canGenerateCourseImage=can_edit_courses and self.is_editor() and course_cover.available())
 
     def send_bytes(self, content, mime, status=200, attachment=None, cache_control='no-store'):
         self.send_response(status)
@@ -830,11 +833,11 @@ class Handler(SimpleHTTPRequestHandler):
                 raise Problem('文件不可访问。', 404)
             # Public assets and existing uploads have separate physical roots.
             # Content JSON retains its original assets/uploads/... references.
-            asset_root = (self.server.store.root / ('assets/uploads' if relative.startswith('assets/uploads/') else 'public')).resolve()
+            asset_root = (self.server.store.root / 'assets/uploads' if relative.startswith('assets/uploads/') else self.public_root).resolve()
             path = ((self.server.store.root / relative) if relative.startswith('assets/uploads/') else (asset_root / relative)).resolve()
             if not path.is_relative_to(asset_root) or not path.is_file():
                 raise Problem('文件不存在。', 404)
-            public_root = (self.server.store.root / 'public').resolve()
+            public_root = self.public_root.resolve()
             page = '/' + path.name if path.parent == public_root else None
             if page == '/settings.html':
                 user = self.current_user()
@@ -928,7 +931,7 @@ class Handler(SimpleHTTPRequestHandler):
             if not isinstance(payload, dict):
                 raise Problem('请求格式无效。')
             if route in ('/api/course-notes', '/api/course-cover'):
-                if not session_request or not self.is_editor():
+                if not session_request or not self.course_editor_origin() or (route == '/api/course-cover' and not self.is_editor()):
                     raise Problem('请在本机登录管理员账号后操作。', 403)
                 if route == '/api/course-cover':
                     prompt = text(payload.get('prompt'), 500, '插图提示词')
@@ -941,6 +944,8 @@ class Handler(SimpleHTTPRequestHandler):
                     return
             if not re.fullmatch(r'/api/(profile|news|updates|explore|blog-appearance|blog-articles|blog-gallery|course-notes|migrate|initialize)', route):
                 raise Problem('接口不存在。', 404)
+            if session_request and self.current_user() != user:
+                raise Problem('账号或权限已变化，请重新登录。', 403)
             state = self.server.store.mutate(route.rsplit('/', 1)[-1], payload)
             self.json(self.editor_state(state, user))
         except Problem as error:
