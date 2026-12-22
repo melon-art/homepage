@@ -17,24 +17,27 @@ import threading
 import time
 from datetime import date
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 import uuid
 import zipfile
 try:
     from .auth import AuthStore
     from . import course_cover, course_files, storage_report
-    from .export_public import gallery_preview
+    from .export_public import gallery_preview, image_preview
 except ImportError:
     from auth import AuthStore
     import course_cover, course_files, storage_report
-    from export_public import gallery_preview
+    from export_public import gallery_preview, image_preview
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_EXPLORE = json.loads((ROOT / 'public/data/explore-defaults.json').read_text(encoding='utf-8'))
 LIMITS = dict(name=80, degree=120, englishName=80, school=120, department=120,
-              major=120, introduction=10000, phone=80, email=254, wechat=300,
+              major=120, introduction=10000, introductionZh=10000, noticeZh=10000, noticeEn=10000,
+              phone=80, email=254, wechat=300,
               instagram=500, xiaohongshu=500, bilibili=500)
 IMAGE_TYPES = {'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp'}
+BLOG_IMAGE_SIZES = {'cover-small': 720, 'cover': 1440, 'avatar': 480, 'background': 960}
+BLOG_IMAGE_ROUTE = re.compile(r'/api/blog/image/(cover-small|cover|avatar|background)/([a-f0-9]{64}\.(?:png|jpg|webp))')
 COURSE_SAMPLES = {
     'fall-2025': ('wave', 'lattice', 'orbits', 'tree'),
     'spring-2026': ('bell', 'graph', 'mesh', 'field'),
@@ -205,6 +208,36 @@ class Store:
             raise Problem('画廊预览暂不可用。', 404) from None
         return preview
 
+    def blog_image(self, variant, filename):
+        url = 'assets/uploads/' + filename
+        with self.lock:
+            site, _ = self.read()
+            if variant.startswith('cover'):
+                images = (article.get('cover') for article in site['blogArticles']
+                          if article.get('status') == 'published')
+            else:
+                images = (site['blogAppearance'].get(variant),)
+            if not any(image and image.get('path') == url for image in images):
+                raise Problem('博客图片未公开。', 404)
+            original = self.asset_path(url)
+        cache = self.root / '.local/blog-previews' / variant
+        preview = cache / (filename + '.webp')
+        if preview.is_file():
+            return preview.read_bytes()
+        try:
+            converted = image_preview(original.read_bytes(), BLOG_IMAGE_SIZES[variant])
+            cache.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=cache, delete=False) as stream:
+                temporary = Path(stream.name)
+            try:
+                temporary.write_bytes(converted)
+                temporary.replace(preview)
+            finally:
+                temporary.unlink(missing_ok=True)
+            return converted
+        except (OSError, ValueError, RuntimeError, SyntaxError):
+            raise Problem('博客图片预览暂不可用。', 404) from None
+
     def asset(self, value, kind, private=False):
         if value is None:
             return None
@@ -223,6 +256,8 @@ class Store:
             except ValueError as error:
                 raise Problem('附件编码无效。') from error
         elif 'path' in value and kind != 'gallery':
+            if str(value['path']).lower().endswith('.pdf') and kind != 'cv':
+                raise Problem('请重新选择要公开的附件。')
             try:
                 content = self.asset_path(value['path']).read_bytes()
             except OSError as error:
@@ -288,21 +323,23 @@ class Store:
         if not isinstance(value, dict):
             raise Problem('个人资料格式无效。')
         result = {key: text(value.get(key), maximum, key) for key, maximum in LIMITS.items()}
-        runs = value.get('introductionRuns') or []
-        if not isinstance(runs, list) or len(runs) > 10000:
-            raise Problem('About格式无效。')
-        result['introductionRuns'] = []
-        for run in runs:
-            if not isinstance(run, dict) or not isinstance(run.get('text'), str):
+        for key in ('introduction', 'introductionZh'):
+            runs_key = key + 'Runs'
+            runs = value.get(runs_key) or []
+            if not isinstance(runs, list) or len(runs) > 10000:
                 raise Problem('About格式无效。')
-            item = {'text': run['text']}
-            if run.get('bold'):
-                item['bold'] = True
-            if re.fullmatch(r'#[0-9a-fA-F]{6}', str(run.get('color', ''))):
-                item['color'] = run['color']
-            result['introductionRuns'].append(item)
-        if runs and ''.join(run['text'] for run in runs) != result['introduction']:
-            result['introductionRuns'] = []
+            result[runs_key] = []
+            for run in runs:
+                if not isinstance(run, dict) or not isinstance(run.get('text'), str):
+                    raise Problem('About格式无效。')
+                item = {'text': run['text']}
+                if run.get('bold'):
+                    item['bold'] = True
+                if re.fullmatch(r'#[0-9a-fA-F]{6}', str(run.get('color', ''))):
+                    item['color'] = run['color']
+                result[runs_key].append(item)
+            if runs and ''.join(run['text'] for run in runs) != result[key]:
+                result[runs_key] = []
         result['photo'] = self.asset(value.get('photo'), 'photo')
         result['cv'] = self.asset(value.get('cv'), 'cv')
         return result
@@ -357,6 +394,97 @@ class Store:
             else:
                 result.pop('blogGallery', None)
             return result
+
+    def save_cc(self, site, payload):
+        previous = site.get('cc', {})
+        revision = previous.get('revision', 0)
+        if type(payload.get('expected')) is not int or payload['expected'] != revision:
+            raise Problem('CC 已在其他窗口更新。请先保留输入，重新打开编辑器后再修改。', 409)
+        if not any(item['id'] == 'concepts' for item in site['explore']):
+            raise Problem('CC 板块已移除。', 409)
+        value = payload.get('value')
+        if not isinstance(value, dict) or not all(isinstance(value.get(k), list) for k in ('notes', 'photos')):
+            raise Problem('请同时提交 CC 文字和照片。')
+        result = {'revision': revision + 1, 'notes': [], 'photos': []}
+        # Samples stay in the bundled catalog. Only explicit references survive a save.
+        for kind, count in [('notes', 9), ('photos', 14)]:
+            old = previous.get(kind, [])
+            samples = set(range(count)) if not previous else {row['sample'] for row in old if 'sample' in row}
+            kept = set()
+            for row in value[kind]:
+                if not isinstance(row, dict):
+                    raise Problem('CC 内容格式无效。')
+                if 'sample' in row:
+                    index = row['sample']
+                    if type(index) is not int or index not in samples:
+                        raise Problem('示例内容无效或重复。')
+                    samples.remove(index)
+                    entry = {'sample': index}
+                elif kind == 'notes':
+                    body = text(row.get('text'), 10000, '文字')
+                    if not body:
+                        raise Problem('文字不能为空。')
+                    entry = {'text': body}
+                elif 'keep' in row:
+                    index = row['keep']
+                    if (type(index) is not int or not 0 <= index < len(old)
+                            or index in kept or 'image' not in old[index]):
+                        raise Problem('照片不存在或重复，请刷新后重试。', 409)
+                    kept.add(index)
+                    entry = dict(old[index])
+                else:
+                    photo = row.get('image')
+                    if not isinstance(photo, dict) or not isinstance(photo.get('data'), str):
+                        raise Problem('请选择要上传的照片。')
+                    image = self.asset(photo, 'image')
+                    try:
+                        preview = image_preview(self.asset_path(image['path']).read_bytes(), 960, quality=84)
+                    except (OSError, ValueError, RuntimeError, SyntaxError) as error:
+                        raise Problem('无法处理照片，请检查图片格式和图片处理依赖。') from error
+                    entry = {'image': image, 'preview': self.write_asset(
+                        'cc-preview.webp', 'image/webp', preview, '.webp', 'image')}
+                if kind == 'photos':
+                    entry['alt'] = text(row.get('alt'), 160, '图片说明')
+                result[kind].append(entry)
+        site['cc'] = result
+
+    def save_food_shop(self, site, payload):
+        value = payload.get('value')
+        if not isinstance(value, dict) or value.get('id') not in (
+                'gulunuannuan', 'laicai', 'huhucha', 'moji', 'qianye',
+                'niaotun', 'amoo', 'mudboots', 'ropamu', 'oeat'):
+            raise Problem('请选择已有的大融城餐厅。')
+        shops = site.setdefault('foodShops', {})
+        previous = shops.get(value['id'], {})
+        revision = previous.get('revision', 0)
+        if type(payload.get('expected')) is not int or payload['expected'] != revision:
+            raise Problem('这家餐厅已在其他窗口更新，请保留输入并刷新后重试。', 409)
+        entry = {'revision': revision + 1}
+        for key, limit, label in [('name', 40, '店名'), ('location', 100, '位置'), ('cuisine', 24, '种类'),
+                                  ('review', 100, '一句话评价'), ('reason', 500, '推荐理由')]:
+            entry[key] = text(value.get(key), limit, label)
+            if not entry[key]:
+                raise Problem(f'请填写{label}。')
+        dishes = value.get('dishes')
+        if not isinstance(dishes, list) or len(dishes) not in (3, 4):
+            raise Problem('请填写三至四道推荐菜。')
+        entry['dishes'] = [text(dish, 40, '推荐菜') for dish in dishes]
+        if not all(entry['dishes']) or len(set(entry['dishes'])) != len(dishes):
+            raise Problem('推荐菜不能为空或重复。')
+        if 'image' in value:
+            photo = value['image']
+            if not isinstance(photo, dict) or not isinstance(photo.get('data'), str):
+                raise Problem('请重新选择照片。')
+            image = self.asset(photo, 'image')
+            try:
+                preview = image_preview(self.asset_path(image['path']).read_bytes(), 640)
+            except (OSError, ValueError, RuntimeError, SyntaxError) as error:
+                raise Problem('无法处理照片，请更换有效图片或检查图片处理依赖。') from error
+            entry['image'] = image
+            entry['preview'] = self.write_asset('preview.webp', 'image/webp', preview, '.webp', 'image')
+        elif previous.get('image'):
+            entry.update(image=previous['image'], preview=previous['preview'])
+        shops[value['id']] = entry
 
     def save_course(self, site, payload, prepared=None):
         # Store overrides and additions only. Never seed demo notes into the site file.
@@ -489,6 +617,16 @@ class Store:
             albums.append(dict(id=identifier, name=name, public=False))
         elif action == 'visibility' and album and type(value.get('public')) is bool:
             album['public'] = value['public']
+        elif action == 'order-photos' and (album or identifier == 'unfiled'):
+            order = value.get('photoIds')
+            slots = [i for i, item in enumerate(photos) if item['albumId'] == identifier]
+            members = {photos[i]['id']: photos[i] for i in slots}
+            if (not isinstance(order, list) or len(order) != len(slots)
+                    or not all(isinstance(key, str) for key in order)
+                    or set(order) != members.keys()):
+                raise Problem('相册照片已变化，请刷新后重新排序。', 409)
+            for index, key in zip(slots, order):
+                photos[index] = members[key]
         elif action == 'delete-album' and album:
             albums.remove(album)
             for item in photos:
@@ -617,7 +755,22 @@ class Store:
                 if action == 'profile':
                     if payload.get('expected') != site['profileRevision']:
                         raise Problem('资料已在其他页面修改，请保留输入并重新打开设置。', 409)
-                    site['profile'] = self.profile(payload.get('value'))
+                    value = payload.get('value')
+                    # Preserve optional fields when an older settings tab omits them.
+                    if isinstance(value, dict):
+                        value = dict(value)
+                        if 'introductionZh' not in value:
+                            value['introductionZh'] = site['profile'].get('introductionZh', '')
+                            value['introductionZhRuns'] = site['profile'].get('introductionZhRuns', [])
+                        for field in ('noticeZh', 'noticeEn'):
+                            value.setdefault(field, site['profile'].get(field, ''))
+                    if isinstance(value, dict) and value.get('cv') == {'keep': True}:
+                        # The settings form never needs to fetch or re-upload a protected PDF.
+                        profile = self.profile(dict(value, cv=None))
+                        profile['cv'] = site['profile'].get('cv')
+                        site['profile'] = profile
+                    else:
+                        site['profile'] = self.profile(value)
                     site['profileRevision'] = max(stamp(), site['profileRevision'] + 1)
                 elif action == 'blog-appearance':
                     revision = site['blogAppearance']['revision']
@@ -633,6 +786,10 @@ class Store:
                         'avatar': self.blog_picture(value['avatar']),
                         'background': self.blog_picture(value['background']),
                     }
+                elif action == 'cc':
+                    self.save_cc(site, payload)
+                elif action == 'food-shops':
+                    self.save_food_shop(site, payload)
                 elif action == 'course-notes':
                     self.save_course(site, payload, prepared)
                 elif action == 'blog-gallery':
@@ -686,6 +843,8 @@ class Store:
                 assets = set()
                 for value in [site['profile'], site['blogAppearance'], *site['news'], *site['updates'], *site['explore'],
                               *site['blogArticles'], *drafts['updates'], *drafts['blogArticles'],
+                              *site.get('cc', {}).get('photos', []),
+                              *site.get('foodShops', {}).values(),
                               *site.get('courseNotes', {}).get('courses', []),
                               *(item for course in site.get('courseNotes', {}).get('courses', [])
                                 for item in course.get('files', []))]:
@@ -757,18 +916,19 @@ class Handler(SimpleHTTPRequestHandler):
     def course_editor_origin(self):
         return self.is_editor()
 
-    def auth_accounts(self, *, update=False):
+    def auth_accounts(self, *, update=None):
         self.require_same_origin()
         if not self.account_management_origin() or not self.session_token():
             raise Problem('请使用管理员账号登录。', 403)
         change = None
         if update:
             change = self.read_json()
-            if (set(change) != {'actorId', 'id', 'version', 'role'}
+            choices = ('inherit', 'allow', 'deny') if update == 'cvDownload' else ('editor', 'viewer')
+            if (set(change) != {'actorId', 'id', 'version', update}
                     or any(type(change[key]) is not int or not 0 < change[key] < 2**63
                            for key in ('actorId', 'id'))
                     or not isinstance(change['version'], str)
-                    or change['role'] not in ('editor', 'viewer')):
+                    or change[update] not in choices):
                 raise Problem('权限修改参数无效。')
         try:
             result = self.server.auth.managed_accounts(self.session_token(), change)
@@ -778,23 +938,41 @@ class Handler(SimpleHTTPRequestHandler):
             raise Problem('请使用管理员账号登录。', 403)
         self.json(result)
 
+    def can_download_cv(self):
+        auth = getattr(self.server, 'auth', None)
+        return bool(auth and self.account_management_origin() and auth.can_download_cv(self.session_token()))
+
+    def without_cv(self, state, *, session=False):
+        profile = dict(state['profile'])
+        cv = profile.get('cv')
+        if cv:
+            profile['cv'] = None
+            allowed = session and self.can_download_cv()
+            profile['cvAccess'] = dict(allowed=allowed, name=cv['name'] if allowed else '已上传简历')
+        return dict(state, profile=profile)
+
     def editor_state(self, state, user):
+        state = self.without_cv(state, session=True)
         editor = bool(user and user['role'] == 'editor')
         local_token = self.server.token if editor and self.is_editor() else None
         can_edit_courses = editor and bool(user.get('id')) and self.course_editor_origin()
         return dict(state, canEdit=editor, canEditGallery=editor, token=local_token, user=user,
+                    canEditCC=editor and bool(user.get('id')) and self.account_management_origin(),
+                    canEditFoodShops=editor and bool(user.get('id')) and self.account_management_origin(),
                     canEditCourses=can_edit_courses, canEditCourseDetails=can_edit_courses,
                     canEditCourseArt=can_edit_courses, canDeleteCourses=can_edit_courses,
                     canEditCourseFiles=can_edit_courses,
                     canGenerateCourseImage=can_edit_courses and self.is_editor() and course_cover.available())
 
-    def send_bytes(self, content, mime, status=200, attachment=None, cache_control='no-store'):
+    def send_bytes(self, content, mime, status=200, attachment=None, cache_control='no-store', etag=None):
         self.send_response(status)
         self.send_header('Content-Type', mime)
         self.send_header('Content-Length', str(len(content)))
         self.send_header('Cache-Control', cache_control)
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Referrer-Policy', 'same-origin')
+        if etag:
+            self.send_header('ETag', etag)
         if attachment:
             self.send_header('Content-Disposition', 'attachment; filename="' + attachment + '"')
         self.end_headers()
@@ -838,6 +1016,27 @@ class Handler(SimpleHTTPRequestHandler):
                     raise Problem('暂时无法统计存储空间，请刷新重试。', 503) from None
                 self.json(result)
                 return
+            if route == '/api/food-map/comments':
+                self.social_messages(board='darongcheng')
+                return
+            if route == '/api/social/messages':
+                self.social_messages()
+                return
+            if route == '/api/blog/comments':
+                self.blog_comments()
+                return
+            if image := BLOG_IMAGE_ROUTE.fullmatch(route):
+                variant, filename = image.groups()
+                content = self.server.store.blog_image(variant, filename)
+                tag = '"' + hashlib.sha256(content).hexdigest() + '"'
+                if self.headers.get('If-None-Match') == tag:
+                    self.send_response(304)
+                    self.send_header('Cache-Control', 'no-cache')
+                    self.send_header('ETag', tag)
+                    self.end_headers()
+                else:
+                    self.send_bytes(content, 'image/webp', cache_control='no-cache', etag=tag)
+                return
             if route == '/api/social/planets':
                 self.require_same_origin()
                 token = self.session_token() if self.account_management_origin() else None
@@ -847,7 +1046,25 @@ class Handler(SimpleHTTPRequestHandler):
                 avatar = self.server.auth.public_avatar(route.rsplit('/', 1)[1])
                 if not avatar:
                     raise Problem('头像不存在。', 404)
+                if urlsplit(self.path).query == 'size=96':
+                    try:
+                        thumbnail = image_preview(avatar, 96)
+                        if len(thumbnail) < len(avatar):
+                            self.send_bytes(thumbnail, 'image/webp')
+                            return
+                    except (OSError, ValueError, RuntimeError, SyntaxError):
+                        pass
                 self.send_bytes(avatar, 'image/png')
+                return
+            if route == '/api/cv':
+                self.require_same_origin()
+                if not self.can_download_cv():
+                    raise Problem('当前账号没有简历下载权限。', 403)
+                cv = self.server.store.state()['profile'].get('cv')
+                if not cv:
+                    raise Problem('简历尚未上传。', 404)
+                path = self.server.store.asset_path(cv['path'])
+                self.send_bytes(path.read_bytes(), 'application/pdf', attachment='resume.pdf')
                 return
             if route == '/api/state':
                 user = self.current_user()
@@ -857,10 +1074,14 @@ class Handler(SimpleHTTPRequestHandler):
             if route == '/api/export':
                 if not (self.is_editor() and self.can_edit()) or self.headers.get('X-Homepage-Token') != self.server.token:
                     raise Problem('备份只能在电脑本机下载。', 403)
-                self.send_bytes(self.server.store.export(), 'application/zip', attachment='homepage-backup.zip')
+                with self.server.store.lock:
+                    if self.server.store.read()[0]['profile'].get('cv') and not self.can_download_cv():
+                        raise Problem('完整备份含简历，请使用有下载权限的管理员账号登录。', 403)
+                    archive = self.server.store.export()
+                self.send_bytes(archive, 'application/zip', attachment='homepage-backup.zip')
                 return
             if route == '/data/site.json':
-                self.json(self.server.store.state(False))
+                self.json(self.without_cv(self.server.store.state(False)))
                 return
             if route == '/data/explore-defaults.json':
                 self.json(DEFAULT_EXPLORE)
@@ -901,6 +1122,15 @@ class Handler(SimpleHTTPRequestHandler):
             if not path.is_relative_to(asset_root) or not path.is_file():
                 raise Problem('文件不存在。', 404)
             public_root = self.public_root.resolve()
+            if path.suffix.lower() == '.pdf' and (path.is_relative_to((self.server.store.root / 'assets/uploads').resolve())
+                                                  or path.is_relative_to(public_root / 'assets/published')):
+                # Historical and current CV filenames must not work as static URLs.
+                site = self.server.store.state()
+                original = 'assets/uploads/' + path.name
+                course_pdfs = {item[key].get('path') for course in site.get('courseNotes', {}).get('courses', [])
+                               for item in course.get('files', []) for key in ('file', 'preview') if item.get(key)}
+                if original == (site['profile'].get('cv') or {}).get('path') or original not in course_pdfs:
+                    raise Problem('附件未公开。', 404)
             page = '/' + path.name if path.parent == public_root else None
             if page == '/settings.html':
                 user = self.current_user()
@@ -952,14 +1182,23 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         try:
             route = urlsplit(self.path).path
+            if route == '/api/food-map/comments':
+                self.social_messages(write=True, board='darongcheng')
+                return
+            if route == '/api/social/messages':
+                self.social_messages(write=True)
+                return
+            if route == '/api/blog/comments':
+                self.blog_comments(write=True)
+                return
             if route == '/api/auth/login':
                 self.auth_login()
                 return
             if route in ('/api/auth/register', '/api/auth/register-planet'):
                 self.auth_register()
                 return
-            if route == '/api/auth/role':
-                self.auth_accounts(update=True)
+            if route in ('/api/auth/role', '/api/auth/permissions'):
+                self.auth_accounts(update='role' if route.endswith('/role') else 'cvDownload')
                 return
             if route in ('/api/auth/username', '/api/auth/password', '/api/auth/planet'):
                 self.auth_update_account(route)
@@ -988,11 +1227,16 @@ class Handler(SimpleHTTPRequestHandler):
             if self.headers.get('Content-Type', '').split(';')[0] != 'application/json':
                 raise Problem('请求格式无效。', 415)
             length = int(self.headers.get('Content-Length', '0'))
-            if not 0 < length <= 128 * 1024 * 1024:
-                raise Problem('请求为空或超过128 MB；原数据未修改。', 413)
+            request_mb = course_files.REQUEST_MB if route == '/api/course-notes' else 128
+            if not 0 < length <= request_mb * 1024 * 1024:
+                raise Problem(f'请求为空或超过 {request_mb} MB。原数据未修改。', 413)
             payload = json.loads(self.rfile.read(length))
             if not isinstance(payload, dict):
                 raise Problem('请求格式无效。')
+            if route == '/api/cc' and (not session_request or not self.account_management_origin()):
+                raise Problem('请登录管理员账号后编辑 CC。', 403)
+            if route == '/api/food-shops' and (not session_request or not self.account_management_origin()):
+                raise Problem('请登录管理员账号后编辑餐厅。', 403)
             if route in ('/api/course-notes', '/api/course-cover'):
                 if not session_request or not self.course_editor_origin() or (route == '/api/course-cover' and not self.is_editor()):
                     raise Problem('请在本机登录管理员账号后操作。', 403)
@@ -1005,7 +1249,7 @@ class Handler(SimpleHTTPRequestHandler):
                     except course_cover.CoverError as error:
                         raise Problem(str(error), 502) from error
                     return
-            if not re.fullmatch(r'/api/(profile|news|updates|explore|blog-appearance|blog-articles|blog-gallery|course-notes|migrate|initialize)', route):
+            if not re.fullmatch(r'/api/(profile|news|updates|explore|blog-appearance|blog-articles|blog-gallery|course-notes|food-shops|cc|migrate|initialize)', route):
                 raise Problem('接口不存在。', 404)
             if session_request and self.current_user() != user:
                 raise Problem('账号或权限已变化，请重新登录。', 403)
@@ -1035,6 +1279,121 @@ class Handler(SimpleHTTPRequestHandler):
         if not isinstance(value, dict):
             raise Problem('请求格式无效。')
         return value
+
+    def blog_comments(self, write=False):
+        self.require_same_origin()
+        token = self.session_token() if self.account_management_origin() else None
+        if write and not token:
+            raise Problem('请登录后再参与评论。', 401)
+
+        def entry_id(value):
+            if type(value) is not int or not 0 < value < 2**53:
+                raise Problem('评论编号无效。')
+            return value
+
+        try:
+            params = {}
+            for key, value in parse_qsl(urlsplit(self.path).query, keep_blank_values=True):
+                if key in params or key not in ({'articleId'} if write else {'articleId', 'parentId', 'before'}):
+                    raise Problem('评论请求参数无效。')
+                if key != 'articleId':
+                    if not re.fullmatch(r'[1-9][0-9]{0,15}', value):
+                        raise Problem('评论分页参数无效。')
+                    value = entry_id(int(value))
+                params[key] = value
+            article_id = params.get('articleId', '')
+            if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', article_id):
+                raise Problem('文章编号无效。')
+            change = {}
+            if write:
+                data = self.read_json()
+                fields = set(data)
+                if fields in ({'planet', 'body'}, {'planet', 'body', 'parentId'}):
+                    body = text(data['body'], 1000, '评论')
+                    if not body:
+                        raise Problem('请填写评论内容。')
+                    change = dict(body=body, parent_id=entry_id(data['parentId']) if 'parentId' in data else None)
+                elif fields == {'planet', 'entryId', 'liked'} and type(data['liked']) is bool:
+                    change = dict(entry_id=entry_id(data['entryId']), liked=data['liked'])
+                else:
+                    raise Problem('评论请求参数无效。')
+            auth = self.server.auth
+            with self.server.store.lock:
+                site, _ = self.server.store.read()
+                if not any(item.get('id') == article_id and item.get('status') == 'published'
+                           for item in site['blogArticles']):
+                    raise Problem('文章已不可见。', 404)
+                if write:
+                    result = auth.change_blog_comment(token, data['planet'], article_id, **change)
+                else:
+                    result = auth.blog_comments(token, article_id, params.get('parentId'), params.get('before', 2**53))
+            if not write:
+                if result is None:
+                    raise Problem('评论已不可见。', 404)
+                self.json(result)
+                return
+            if result is None:
+                raise Problem('请登录后再参与评论。', 401)
+            if result is False:
+                raise Problem('评论已不可见。', 404)
+            self.json(result, 201 if 'body' in change else 200)
+        except (json.JSONDecodeError, UnicodeError) as error:
+            raise Problem('评论格式无效。') from error
+        except ValueError as error:
+            raise Problem(str(error), 409) from error
+        except sqlite3.Error as error:
+            raise Problem('评论服务暂不可用，请稍后重试。', 503) from error
+
+    def social_messages(self, write=False, *, board='social'):
+        self.require_same_origin()
+        token = self.session_token() if self.account_management_origin() else None
+        auth = self.server.auth
+        try:
+            if not write:
+                query = urlsplit(self.path).query
+                params = {}
+                for key, value in parse_qsl(query, keep_blank_values=True):
+                    if (key not in {'before', 'messageId'} or key in params
+                            or not re.fullmatch(r'[1-9][0-9]{0,18}', value) or int(value) >= 2**63):
+                        raise Problem('留言分页参数无效。')
+                    params[key] = int(value)
+                result = auth.social_messages(token, params.get('before', 2**63 - 1), params.get('messageId'), board=board)
+                if result is None:
+                    raise Problem('这条留言已不可见。', 404)
+                self.json(result)
+                return
+            if not token:
+                raise Problem('请登录后再留言。', 401)
+            data = self.read_json()
+            message_id = data.get('messageId')
+            if 'messageId' in data:
+                if type(message_id) is not int or not 0 < message_id < 2**63:
+                    raise Problem('留言编号无效。')
+                del data['messageId']
+            if set(data) == {'planet', 'body'}:
+                label = '评论' if message_id else '留言'
+                body = text(data['body'], 500, label)
+                if not body:
+                    raise Problem(f'请填写{label}内容。')
+                result = auth.change_message(token, data['planet'], board=board, message_id=message_id, body=body)
+            elif message_id and set(data) == {'planet', 'liked'} and type(data['liked']) is bool:
+                result = auth.change_message(token, data['planet'], board=board, message_id=message_id, liked=data['liked'])
+            elif (set(data) == {'planet', 'deleteId'} and type(data['deleteId']) is int
+                  and 0 < data['deleteId'] < 2**63):
+                result = auth.change_message(token, data['planet'], board=board, message_id=message_id, delete_id=data['deleteId'])
+            else:
+                raise Problem('留言参数无效。')
+            if result is None:
+                raise Problem('请登录后再留言。', 401)
+            if result is False:
+                raise Problem('留言或评论已不可见，或无权删除。', 404)
+            self.json(result if message_id else {'ok': True}, 201 if 'body' in data else 200)
+        except (json.JSONDecodeError, UnicodeError) as error:
+            raise Problem('留言格式无效。') from error
+        except ValueError as error:
+            raise Problem(str(error), 409) from error
+        except sqlite3.Error as error:
+            raise Problem('留言服务暂不可用，请稍后重试。', 503) from error
 
     def auth_login(self):
         self.require_same_origin()

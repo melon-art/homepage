@@ -10,7 +10,7 @@ FOLDERS = {'assets/uploads': 'assets/uploads', 'api/draft-assets': '.local/uploa
            'api/gallery-assets': '.local/gallery-uploads'}
 SECTIONS = {'profile': '主页资料', 'news': 'News', 'updates': 'Updates', 'explore': '探索广场',
             'blogAppearance': '博客资料', 'blogArticles': '博客文章', 'blogGallery': '画廊',
-            'courseNotes': '课程笔记'}
+            'courseNotes': '课程笔记', 'foodShops': '美食地图', 'cc': 'CC'}
 LARGE = 5 * 1024**2
 _created = ContextVar('new_uploads', default=None)
 

@@ -1,0 +1,347 @@
+{
+  "shops": [
+    {
+      "id": "gulunuannuan",
+      "name": "咕噜暖暖·熟成咖喱专门店",
+      "location": "西区 LG1 层 101 号",
+      "cuisine": "日韩",
+      "dishes": [
+        "芝士猪排咖喱饭",
+        "石锅咖喱牛肉土豆泥",
+        "海苔小丸子"
+      ],
+      "reason": "猪排酥脆，石锅牛肉炖得软烂，咖喱和米饭可续是作者特别提到的亮点。",
+      "review": "“牛肉炖得软烂入味，土豆泥绵密，咖喱酱醇厚浓郁，拌米饭真的绝了！”",
+      "author": "cc",
+      "photos": [
+        {
+          "image": "explore/assets/darongcheng/gulunuannuan-p01.webp",
+          "number": 1
+        },
+        {
+          "image": "explore/assets/darongcheng/gulunuannuan-p02.webp",
+          "number": 2
+        },
+        {
+          "image": "explore/assets/darongcheng/gulunuannuan-p07.webp",
+          "number": 7
+        }
+      ],
+      "image": "explore/assets/darongcheng/gulunuannuan-p01.webp",
+      "alt": "咕噜暖暖·熟成咖喱专门店的探店照片",
+      "width": 1080,
+      "height": 1440,
+      "srcSet": "explore/assets/darongcheng/gulunuannuan-384.webp 384w, explore/assets/darongcheng/gulunuannuan-640.webp 640w"
+    },
+    {
+      "id": "laicai",
+      "name": "来菜·湖北头牌藕汤",
+      "location": "西区 LG1，从西区 3 号门或 9 号门下楼",
+      "cuisine": "中餐",
+      "dishes": [
+        "藕汤",
+        "泡藕带炒橘林鸡",
+        "干煸藕丝",
+        "粉蒸肉"
+      ],
+      "reason": "粉藕软糯，藕带炒鸡酸脆下饭，干煸藕丝微辣酥脆。作者觉得藕汤胡椒味偏重。",
+      "review": "“超级好吃超级下饭的一道菜，很喜欢吃里边的藕带，推荐！！”",
+      "author": "小熊猫爱吃鱼",
+      "photos": [
+        {
+          "image": "explore/assets/darongcheng/laicai-p02.webp",
+          "number": 2
+        },
+        {
+          "image": "explore/assets/darongcheng/laicai-p01.webp",
+          "number": 1
+        },
+        {
+          "image": "explore/assets/darongcheng/laicai-p03.webp",
+          "number": 3
+        },
+        {
+          "image": "explore/assets/darongcheng/laicai-p04.webp",
+          "number": 4
+        }
+      ],
+      "image": "explore/assets/darongcheng/laicai-p02.webp",
+      "alt": "来菜·湖北头牌藕汤的探店照片",
+      "width": 1440,
+      "height": 1080,
+      "srcSet": "explore/assets/darongcheng/laicai-384.webp 384w, explore/assets/darongcheng/laicai-640.webp 640w"
+    },
+    {
+      "id": "huhucha",
+      "name": "壶壶茶火锅",
+      "location": "西区 L1",
+      "cuisine": "火锅",
+      "dishes": [
+        "桂花乌龙千层肚",
+        "龙井虾滑",
+        "M9 澳洲和牛嫩肩",
+        "大红袍冰泡鸭肠"
+      ],
+      "reason": "作者喜欢带淡茶香的锅底，推荐牛油辣锅拼茉莉番茄锅，涮肉和脆肚都合适。",
+      "review": "“锅底有淡淡的茶香，推荐茶炒牛油辣+茉莉树番茄锅底，涮什么都好吃。”",
+      "author": "宋泽薇Vivi",
+      "photos": [
+        {
+          "image": "explore/assets/darongcheng/huhucha-p01.webp",
+          "number": 1
+        },
+        {
+          "image": "explore/assets/darongcheng/huhucha-p06.webp",
+          "number": 6
+        },
+        {
+          "image": "explore/assets/darongcheng/huhucha-p08.webp",
+          "number": 8
+        }
+      ],
+      "image": "explore/assets/darongcheng/huhucha-p01.webp",
+      "alt": "壶壶茶火锅的探店照片",
+      "width": 1080,
+      "height": 1440,
+      "srcSet": "explore/assets/darongcheng/huhucha-384.webp 384w, explore/assets/darongcheng/huhucha-640.webp 640w"
+    },
+    {
+      "id": "moji",
+      "name": "墨纪 MoJí 墨西哥餐厅",
+      "location": "西区 LG2",
+      "cuisine": "西餐",
+      "dishes": [
+        "辣芝士牛排瀑布薯角",
+        "墨西哥肉酱通心粉",
+        "玉米片炸弹"
+      ],
+      "reason": "原帖图评给这三道菜五星，分别看中嫩牛肉、浓厚的番茄肉酱和玉米片的脆口。",
+      "review": "“用料也很扎实，通心粉包裹着满满的番茄肉酱，吃到嘴里很满足。”",
+      "author": "爱旅行的小七仔",
+      "photos": [
+        {
+          "image": "explore/assets/darongcheng/moji-p02.webp",
+          "number": 2
+        },
+        {
+          "image": "explore/assets/darongcheng/moji-p04.webp",
+          "number": 4
+        },
+        {
+          "image": "explore/assets/darongcheng/moji-p06.webp",
+          "number": 6
+        }
+      ],
+      "image": "explore/assets/darongcheng/moji-p02.webp",
+      "alt": "墨纪 MoJí 墨西哥餐厅的探店照片",
+      "width": 1080,
+      "height": 1440,
+      "srcSet": "explore/assets/darongcheng/moji-384.webp 384w, explore/assets/darongcheng/moji-640.webp 640w"
+    },
+    {
+      "id": "qianye",
+      "name": "浅也天妇罗",
+      "location": "西区 LG1",
+      "cuisine": "日韩",
+      "dishes": [
+        "流心鸡蛋天妇罗",
+        "虾天妇罗",
+        "贝贝南瓜天妇罗"
+      ],
+      "reason": "作者最喜欢这三样炸物，评价整体调味偏淡，搭配蘸料和小菜更合适。",
+      "review": "“没吃过这种可以试试，尤其是爱吃炸物的，整体味道偏淡原汁原味，吃多了会腻，配蘸料和小菜一块吃不错。”",
+      "author": "风也知",
+      "photos": [
+        {
+          "image": "explore/assets/darongcheng/qianye-p14.webp",
+          "number": 14
+        },
+        {
+          "image": "explore/assets/darongcheng/qianye-p13.webp",
+          "number": 13
+        }
+      ],
+      "image": "explore/assets/darongcheng/qianye-p14.webp",
+      "alt": "浅也天妇罗的探店照片",
+      "width": 1080,
+      "height": 1440,
+      "srcSet": "explore/assets/darongcheng/qianye-384.webp 384w, explore/assets/darongcheng/qianye-640.webp 640w"
+    },
+    {
+      "id": "niaotun",
+      "name": "鸟屯",
+      "location": "东区 L1",
+      "cuisine": "日韩",
+      "dishes": [
+        "鹅肝牛肉饭",
+        "亲子丼饭",
+        "名古屋鸡翅"
+      ],
+      "reason": "鸡翅外酥里嫩，甜照烧汁带菌菇香。作者对亲子丼也给了正面评价，但觉得缺一点炭火香。",
+      "review": "“鹅肝牛肉饭真是给我吃美了，下面甜甜的照烧酱汁有菌菇的香气！”",
+      "author": "老膨化鼠片",
+      "photos": [
+        {
+          "image": "explore/assets/darongcheng/niaotun-p01.webp",
+          "number": 1
+        },
+        {
+          "image": "explore/assets/darongcheng/niaotun-p02.webp",
+          "number": 2
+        },
+        {
+          "image": "explore/assets/darongcheng/niaotun-p03.webp",
+          "number": 3
+        }
+      ],
+      "image": "explore/assets/darongcheng/niaotun-p01.webp",
+      "alt": "鸟屯的探店照片",
+      "width": 1440,
+      "height": 1080,
+      "srcSet": "explore/assets/darongcheng/niaotun-384.webp 384w, explore/assets/darongcheng/niaotun-640.webp 640w"
+    },
+    {
+      "id": "amoo",
+      "name": "Osteria A’moo",
+      "location": "东区 2 层",
+      "cuisine": "西餐",
+      "dishes": [
+        "大虾宽面",
+        "巴斯克芝士蛋糕",
+        "脆皮地瓜条"
+      ],
+      "reason": "宽面挂汁，大虾弹嫩，巴斯克绵密，地瓜条外脆内软。作者觉得芝士火腿披萨表现普通。",
+      "review": "“吃完都还想再来一份，强烈推荐 🦐”",
+      "author": "猫呜耶耶",
+      "photos": [
+        {
+          "image": "explore/assets/darongcheng/amoo-p03.webp",
+          "number": 3
+        },
+        {
+          "image": "explore/assets/darongcheng/amoo-p07.webp",
+          "number": 7
+        },
+        {
+          "image": "explore/assets/darongcheng/amoo-p08.webp",
+          "number": 8
+        }
+      ],
+      "image": "explore/assets/darongcheng/amoo-p03.webp",
+      "alt": "Osteria A’moo的探店照片",
+      "width": 1080,
+      "height": 1440,
+      "srcSet": "explore/assets/darongcheng/amoo-384.webp 384w, explore/assets/darongcheng/amoo-640.webp 640w"
+    },
+    {
+      "id": "mudboots",
+      "name": "The boots 泥靴 Garden",
+      "location": "东区 2 层室外平台",
+      "cuisine": "西餐",
+      "dishes": [
+        "黑松露蘑菇汤",
+        "班尼迪克蛋手撕风味牛肉",
+        "费城牛肉酱意面",
+        "水果奇亚籽酸奶碗"
+      ],
+      "reason": "作者把奶油蘑菇汤评为全场最佳，也喜欢牛肉班尼迪克蛋的丰富口感。",
+      "review": "“和麻麻一致认为是全场最佳，奶油和蘑菇的味道都很浓郁，喝起来口感绵密😋”",
+      "author": "小温（香饭版😋）",
+      "photos": [
+        {
+          "image": "explore/assets/darongcheng/mudboots-p02.webp",
+          "number": 2
+        },
+        {
+          "image": "explore/assets/darongcheng/mudboots-p01.webp",
+          "number": 1
+        },
+        {
+          "image": "explore/assets/darongcheng/mudboots-p03.webp",
+          "number": 3
+        },
+        {
+          "image": "explore/assets/darongcheng/mudboots-p04.webp",
+          "number": 4
+        }
+      ],
+      "image": "explore/assets/darongcheng/mudboots-p02.webp",
+      "alt": "The boots 泥靴 Garden的探店照片",
+      "width": 1080,
+      "height": 1440,
+      "srcSet": "explore/assets/darongcheng/mudboots-384.webp 384w, explore/assets/darongcheng/mudboots-640.webp 640w"
+    },
+    {
+      "id": "ropamu",
+      "name": "ROPAMU 罗帕慕",
+      "location": "东区 B2",
+      "cuisine": "西餐",
+      "dishes": [
+        "海鲜波莫多罗",
+        "蓝莓鹅肝牛排",
+        "什锦水果手工布拉塔沙拉",
+        "芒果雪花冰沙"
+      ],
+      "reason": "番茄海鲜意面酱汁浓，蓝莓酱能平衡鹅肝油脂，水果沙拉清爽。",
+      "review": "“整体属于味道还可以的漂亮饭，适合拍照聊天”",
+      "author": "一杯冰阔乐🥤",
+      "photos": [
+        {
+          "image": "explore/assets/darongcheng/ropamu-p04.webp",
+          "number": 4
+        },
+        {
+          "image": "explore/assets/darongcheng/ropamu-p03.webp",
+          "number": 3
+        },
+        {
+          "image": "explore/assets/darongcheng/ropamu-p05.webp",
+          "number": 5
+        }
+      ],
+      "image": "explore/assets/darongcheng/ropamu-p04.webp",
+      "alt": "ROPAMU 罗帕慕的探店照片",
+      "width": 1080,
+      "height": 1440,
+      "srcSet": "explore/assets/darongcheng/ropamu-384.webp 384w, explore/assets/darongcheng/ropamu-640.webp 640w"
+    },
+    {
+      "id": "oeat",
+      "name": "Oeat",
+      "location": "商场内下沉广场，原帖 P16 标了入口",
+      "cuisine": "西餐",
+      "dishes": [
+        "蓝莓派",
+        "鳕鱼芝士三明治",
+        "首尔辣奶油培根意面",
+        "广式煲仔饭披萨"
+      ],
+      "reason": "作者喜欢用料扎实的甜派、带流心蛋的鳕鱼三明治和微辣的奶油意面。",
+      "review": "“是属于好吃的北京西餐，而且很好看！！可以来很多次的”",
+      "author": "李丽坤_",
+      "photos": [
+        {
+          "image": "explore/assets/darongcheng/oeat-p07.webp",
+          "number": 7
+        },
+        {
+          "image": "explore/assets/darongcheng/oeat-p03.webp",
+          "number": 3
+        },
+        {
+          "image": "explore/assets/darongcheng/oeat-p06.webp",
+          "number": 6
+        },
+        {
+          "image": "explore/assets/darongcheng/oeat-p16.webp",
+          "number": 16
+        }
+      ],
+      "image": "explore/assets/darongcheng/oeat-p07.webp",
+      "alt": "Oeat的探店照片",
+      "width": 1080,
+      "height": 1440,
+      "srcSet": "explore/assets/darongcheng/oeat-384.webp 384w, explore/assets/darongcheng/oeat-640.webp 640w"
+    }
+  ]
+}

@@ -4,7 +4,7 @@
 // uses north-up UTM zone 50N, with equal scale on both axes. Keep the entire
 // image so its labels and OpenStreetMap attribution remain visible.
 export const poster = {
-  src:'explore/assets/beijing-sunset-map.png',
+  src:'explore/assets/beijing-sunset-map.webp',
   width:1200,
   height:1200*2730/4830,
   imageWidth:4830,

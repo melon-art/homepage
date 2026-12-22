@@ -4,13 +4,19 @@
 
 ## 定位与当前阶段
 
+NOTICE-001 在 [基本信息](../public/settings.html#visitor-letter) 中维护 `profile.noticeZh` 和 `profile.noticeEn`，每份最多 10000 字符，按纯文本保存。旧表单不提交告示字段时保留原信。公开页面通过 `notice.js` 复用 `SiteStorage` 已加载的资料，首次成功展示非空信件后在当前站点的浏览器本地存储记录 `homepage.welcomeLetter.seen`。访客与登录账号共用该浏览器标记，设备之间不互通。预览不写入已读标记。登录和编辑页面只提供主动查看入口。
+
+I18N-001 由 `assets/js/language.js` 和 `assets/css/language.css` 提供中英界面切换。默认中文，浏览器以 `homepage.language` 记录偏好。About 的原有 `introduction`、`introductionRuns` 继续存英文，`introductionZh`、`introductionZhRuns` 存中文。中文留空时首页显示英文原文，编辑框仍留空。两份简介分别手填，共用资料版本校验。个人博客顶栏入口（NAV-017）只展开文章与画廊菜单，Updates 中已有的文章链接继续直达目录。
+
 STORAGE-001 在管理员设置中提供[存储空间管理](STORAGE.md)，复用账号设置页面和账号权限。服务端 `storage_report.py` 按需统计当前环境的磁盘、附件和内容备份，归属记录保存在本环境的账号数据库中。
 
 这是个人学术主页，面向希望了解站点主人基本情况、研究兴趣、课程与个人活动的访问者。当前阶段为**静态首页草稿，基础界面与交互已实现，真实内容尚未补齐；已通过阿里云 ECS 发布，域名为 https://melatius.love/；画廊发布见 DEPLOY-003**。
 
 首页包含个人资料栏、About、News 和 Updates；顶部栏目顺序为 Home、研究方向、课程笔记、个人博客、探索广场、社交空间，其后按登录状态显示「登录 / 注册」或「设置」。个人博客目录、阅读页、画廊与探索广场门户、美食地图首期已接入。[课程笔记](../public/course-notes.html)已接入三学期目录及本机管理员科目编辑，已有两门课程的公开 PDF。[社交空间](../public/social.html)已在本机接入星图，默认匿名展示。注册和账号设置可自定义星球编号，并可选择用图片或账号名首字替代行星。公网待部署。研究方向仍待建立；餐馆推荐与另两个探索子板块内容待补齐。个人博客／探索广场沿用 hobbies／activities 内部 ID，保留已有 Updates 草稿关联。本机文件编辑服务支持编辑账号与查看账号，公网账号服务和账号管理已部署，线上账号和内容均与本机独立。正式站以服务器资料为准，管理员在线编辑，后续部署仅更新代码，见 ONLINE-001 和 [STORAGE.md](STORAGE.md)。页面语言当前为中文资料与少量英文栏目名，最终语言待确认。
 
-探索广场已正式接入[explore.html](../public/explore.html)：默认使用暖金山景、板块选择条、大图、双箭头名称和缩略图。旧转盘保留在 explore.html?view=wheel，美食地图、瓜瓣READ、概念集重复排列为18张卡，覆盖完整圆周；支持连续旋转、悬停抽出与两侧让位、选中描述。美食卡进入正式地图，其余两类仍进入内容待添加页。EXPLORE背景字调浅为oklch(91% .006 88)，保持最终确认的宽度、位置及3/4字高。门户与美食地图均在site-pages.js的Updates目录登记，顶栏探索广场仍进入门户。React／Framer Motion仅用于此局部模块，首页与编辑功能保持原实现；源码与构建见src/explore/，验证见TASKS E41／E54／E57。仓库外预览保留为历史稿。
+SOCIAL-009 在[星图下方](../public/social.html#messages)增加一个共用留言区。所有访客可读，登录用户可留言并删除自己的留言。SOCIAL-010 增加公开评论和点赞计数，登录后可参与。留言保存在对应环境的账号库，随星球公开设置展示，详见 [AUTH.md](AUTH.md#社交空间)。留言功能尚未部署到公网。
+
+探索广场已正式接入[explore.html](../public/explore.html)：默认使用暖金山景、板块选择条、大图、双箭头名称和缩略图。旧转盘保留在 explore.html?view=wheel，美食地图、瓜瓣READ、CC重复排列为18张卡，覆盖完整圆周；支持连续旋转、悬停抽出与两侧让位、选中描述。美食卡进入正式地图，[CC](../public/concepts.html) 展示可展开的文字与瀑布流照片，支持[管理员编辑](modules/explore/cc.md)。首次进入 CC 需答题，通过后同一浏览器在同一站点免答。问答只控制页面展示。本机左侧展示 25 封署名来信，右侧照片可点开查看和下载原图，返回门户时选中 CC。瓜瓣READ 仍待添加内容。EXPLORE背景字调浅为oklch(91% .006 88)，保持最终确认的宽度、位置及3/4字高。门户与美食地图均在site-pages.js的Updates目录登记，顶栏探索广场仍进入门户。React／Framer Motion仅用于此局部模块，首页与编辑功能保持原实现；源码与构建见src/explore/，验证见TASKS E41／E54／E57。仓库外预览保留为历史稿。
 
 ## 技术栈与运行方式
 
@@ -22,8 +28,8 @@ STORAGE-001 在管理员设置中提供[存储空间管理](STORAGE.md)，复用
 | --- | --- |
 | 页面 | `public/explore-manage.html` 设置内探索广场管理、`public/explore-edit.html` 卡牌编辑；`public/index.html` 首页、`public/settings.html` 设置页、`public/news-edit.html` 独立 News 新增／编辑页、`public/news.html` 全部新闻页、`public/updates-edit.html` 更新编辑页、`public/updates-manage.html` 更新管理页，原生 HTML |
 | 课程笔记 | `public/course-notes.html` 复用博客侧栏。登录管理员账号可在正式站或本机新增、删除科目，编辑中英文名并生成书封。直接点书封可查看课程概述和资料清单，管理员可在弹窗内编辑。所有读者均可点「进入」打开对应科目的资料页，地址按课程编号区分，返回时定位原书封。管理员可添加课程文件，读者点文件词条可预览并下载原件。格式、预览依赖与发布步骤见[存储说明](STORAGE.md#课程文件与预览)。仅显示已保存的课程，不再混入前端示例。变更与新增存入 `data/site.json` 的 `courseNotes`。生成方式见 [账号说明](AUTH.md)。 |
-| 个人博客 | `public/blog.html` 和 `public/blog-article.html` 共用资料及标签侧栏。博客昵称、头像及背景在设置的「博客」中单独编辑，裁切位置与缩放随各图片保存，存入 `data/site.json` 的 `blogAppearance` 并纳入完整备份。设置侧栏「博客」下设个人信息与文章编辑。文章展示内容在 `data/site.json` 的 `blogArticles`，草稿与草稿封面在 `.local`，均纳入完整备份。已展示文章的评论和一级回复按文章 ID 保存在当前浏览器，演示使用独立记录。导航已开通，Updates 可链接文章目录。 |
-| 博客画廊 | `public/blog-gallery.html` 沿用博客资料侧栏，侧栏下方按实际相册名称列出浏览入口。统一瀑布流每册最多五张（含封面），进入相册可浏览全部照片。单张上传上限为 30 MB。本机在总览新建相册，进入相册后批量添加照片，并可在大图中移动照片。编辑模式在总览删除相册，在册内删除照片，删除相册时将册内照片移到「未分组」。正式画廊存入本机项目，完整 ZIP 包含照片；旧浏览器相册可显式导入。相册默认私有，单独导出所选公开相册；访客只读。画廊首页与相册内页仅加载压缩预览，打开大图后才加载对应原图。 |
+| 个人博客 | `public/blog.html` 和 `public/blog-article.html` 共用资料及标签侧栏。博客昵称、头像及背景在设置的「博客」中单独编辑，裁切位置与缩放随各图片保存，存入 `data/site.json` 的 `blogAppearance` 并纳入完整备份。设置侧栏「博客」下设个人信息与文章编辑。文章展示内容在 `data/site.json` 的 `blogArticles`，草稿与草稿封面在 `.local`，均纳入完整备份。已展示文章的评论、一级回复和点赞按文章 ID 保存在各环境的服务器账号库，浏览器旧记录未导入。导航已开通，Updates 可链接文章目录。 |
+| 博客画廊 | `public/blog-gallery.html` 沿用博客资料侧栏，侧栏下方按实际相册名称列出浏览入口。统一瀑布流按每册顺序显示前五张（含封面），进入相册可浏览全部照片。编辑者可在相册内直接拖动排序，保存后首页与大图浏览沿用同一顺序。单张上传上限为 30 MB。本机在总览新建相册，进入相册后批量添加照片，并可在大图中移动照片。编辑模式在总览删除相册，在册内删除照片，删除相册时将册内照片移到「未分组」。正式画廊存入本机项目，完整 ZIP 包含照片；旧浏览器相册可显式导入。相册默认私有，单独导出所选公开相册；访客只读。画廊首页与相册内页仅加载压缩预览，打开大图后才加载对应原图。 |
 | 样式 | 页面内嵌 CSS 与共享 news.css、首页与编辑预览共享 updates.css、更新编辑／管理共享 updates-editor.css、自定义属性、Grid／Flex 和媒体查询 |
 | 顶部导航 | 主页、课程笔记、社交空间、博客三页及探索六个入口共用 navigation.css／navigation.js。桌面沿用磨砂顶栏、下滑隐藏与上滑显示。820px 及以下显示菜单与主页图标，手指上滑时隐藏、下滑时显示；站内栏目从左侧滑出。探索由 build.mjs 生成版本化引用 |
 | 交互 | 首页保留原内联交互；共享 `public/assets/js/profile.js` 管理资料、联系信息及本地附件的读取、保存和同步；`public/assets/js/about.js` 处理 About 格式编辑、安全渲染与首页收起／展开 |
@@ -54,7 +60,7 @@ python server/server.py --port 8765
 │   ├── news*.html              新闻列表与编辑页
 │   ├── updates-*.html          更新管理与编辑页
 │   ├── explore*.html           探索门户、管理与编辑页
-│   ├── food-map*.html           地图及两个推荐空页
+│   ├── food-map*.html           地图、大融城十店及五道口空页
 │   ├── guaban-read.html / concepts.html
 │   ├── assets/js/              原生脚本：资料、About、News、Updates、存储及导航
 │   ├── assets/css/             原生页面共用样式
@@ -113,6 +119,8 @@ python server/server.py --port 8765
   → 两种方式均失败：显示持续保留的手动复制面板
 ```
 
+简历下载（CV-003）由账号库和服务端控制。游客及普通账号默认禁止，管理员默认允许。管理员可在「账号管理」中为其他启用账号单独授权或禁止，详见[账号与权限](AUTH.md)。首页只在点击后通过 `/api/cv` 取文件，静态导出不包含简历。
+
 `notify()` 管理联系提示，`copyText()` 与 `closeRecovery()` 保留原行为。`public/assets/js/profile.js` 通过 `SiteStorage` 异步读取／提交完整资料；设置表单提交后返回主页，更新英文名、左栏、About、六类联系信息和简历状态。保存核对 `profileRevision`，旧页面不能覆盖新资料。照片 JPG／PNG／WebP≤1 MB、PDF≤2 MB，表单保留原附件预览和移除行为；文件落地后 JSON 仅保存 `{name,path,type,size}` 引用。
 
 About 全文由用户填写，最多 10000 字符，保留换行。`introduction` 为纯文本，`introductionRuns` 为 `{text,bold,color}` 结构化片段；只接受十六进制颜色，不保存用户 HTML，不直接拼接 HTML 渲染。空内容仍显示占位；校验、网络或磁盘失败时保留当前输入。主页重新显示／重新可见时读取最新文件。旧浏览器 `academic-homepage.profile.v1` 与两个 IndexedDB 的 entries 只用于显式迁移；迁移前先在 `.local/backups/` 保存含附件的原始快照，迁移后旧数据库不删除。用户真实内容是否迁移以设置页状态为准，模拟测试不能证明已迁移。
@@ -133,7 +141,7 @@ News 保持文档流，随 About 高度自然上下移动，不预留展开高�
 
 ## Updates 数据与边界
 
-site-pages.js 是顶部导航和更新跳转的共用页面目录，登记板块、真实页面与可选锚点。当前 Home 的 About／News、个人博客文章目录、探索广场门户、美食地图及课程笔记主页面有有效目标，画廊仅供导航访问，研究方向待建立。社交空间的板块与页面标识均为 `social`，允许展示，锚点留空。UPDATES-009允许所属板块为探索广场（activities）时选择门户（activities）或美食地图（food-map），旧记录ID保持不变，顶栏仍使用门户；两个空推荐页与瓜瓣READ／概念集不启用。新页面须同时登记前端目录与server.py的SECTION_PAGES／ANCHORS白名单，防止界面可选但保存失败。Updates 保存 pageId／anchorId，不允许直接填写任意 URL；首页点击中心图在当前标签页进入同一页面，编辑页测试跳转使用新标签页。选择地图不等于餐馆内容已完成。
+site-pages.js 是顶部导航和更新跳转的共用页面目录，登记板块、真实页面与可选锚点。当前 Home 的 About／News、个人博客文章目录、探索广场门户、美食地图及课程笔记主页面有有效目标，画廊仅供导航访问，研究方向待建立。社交空间的板块与页面标识均为 `social`，允许展示，锚点留空。UPDATES-009允许所属板块为探索广场（activities）时选择门户（activities）或美食地图（food-map），旧记录ID保持不变，顶栏仍使用门户；两个空推荐页与瓜瓣READ／CC不启用。新页面须同时登记前端目录与server.py的SECTION_PAGES／ANCHORS白名单，防止界面可选但保存失败。Updates 保存 pageId／anchorId，不允许直接填写任意 URL；首页点击中心图在当前标签页进入同一页面，编辑页测试跳转使用新标签页。选择地图不等于餐馆内容已完成。
 
 updates-store.js 通过 file-store.js 使用本地文件，每条为 {id,date,sectionId,pageId,anchorId,body,imageAlt,image,status,createdAt,updatedAt}；文件中的图片为 {name,path,type,size} 引用，前端转换为 {name,blob}，保留现有组件接口。独立 id 支持同日多条，日期降序、同日创建时间降序；日期轴每个日期一个位置，当天多条在日期轴下方显示1、2、3小编号，点击或滚轮切换，默认最新一条为1。日期轴及编号滚轮先遍历当天条目，再平滑进入相邻自然日，空日保留原占位；预览区域滚轮不带动外页，包括节流中与内容边界。draft 不出现在主页；published 仅表示本机主页展示，需有效目标与正文，不表示公网发布。
 
@@ -149,7 +157,11 @@ updates-store.js 通过 file-store.js 使用本地文件，每条为 {id,date,se
 
 更新和删除核对updatedAt，旧页不能覆盖新值或复活已删项；保留原备份及只读边界，上传图片纳入完整ZIP。长标题／介绍在卡面有限空间内截断，完整值保存在文件；默认配图仍为临时页面示意。局部证据见TASKS E48。
 
-## 美食地图：首期已接入，推荐内容待资料
+## 美食地图与大融城食记
+
+2026-12-22，本机8765已集成手机地图拖动缩放及大融城十家餐厅。图文和列表支持种类多选、整卡详情与多图查看。清单来自 `src/explore/food-map/darongcheng.json`，管理员修改按单店保存到 `foodShops`。页面底部评论沿用社交空间的星球身份，使用独立分区。五道口仍为空态。详见[交付反馈](modules/explore/food-map-feedback.md)。
+
+### 首期接入记录（历史）
 
 2026-11-06，FOOD-001按 `21 | 美食地图` 最新交付集成。用户后续在模块确认日落北京PNG、全宽等比完整显示与六处地名；大融城位置改为中关村ART PARK（原中关村购物广场），取代早期原欧美汇描述。大融城／五道口叠加建筑插画和白色呼吸光点，点击进入各自独立推荐空页，返回地图对应锚点；不恢复早期商圈区域抬起。普通food-map.html与原卡牌已直接接入，不依赖预览参数。两个推荐页只显示名称、位置及“推荐内容待添加。”，不含餐馆数据、评价编辑或新存储接口。
 
@@ -167,4 +179,4 @@ updates-store.js 通过 file-store.js 使用本地文件，每条为 {id,date,se
 - 本文件维护当前项目事实；[TASKS.md](TASKS.md) 维护任务与验证证据；[ROADMAP.md](ROADMAP.md) 是建议计划，不代表开工或完成。
 - [DESIGN.md](DESIGN.md) 维护完整视觉规范；[CHANGELOG.md](CHANGELOG.md) 记录已发生的变更；[requirements.md](requirements.md) 记录目标。
 - 代码、需求与文档冲突时，分别记录“当前实际行为”和“用户期望”，未核实的原因标记待确认，不用猜测解决冲突。
-- 线上地址、托管服务、域名、公开联系方式、最终语言和栏目内容待用户确认。未来扩展不预设框架迁移、后台或数据库。
+- 页面提供中文和英文两种界面，中文简介待补充。公开联系方式和其他栏目内容待用户确认。

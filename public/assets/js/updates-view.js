@@ -78,6 +78,7 @@
       pose(empty, item ? 'far-next' : 'current');
       caption.querySelector('.depth-category').textContent = item ? SitePages.section(item.sectionId)?.label || '未选择板块' : '暂无更新';
       const time = caption.querySelector('time'); time.dateTime = day; time.textContent = day.replaceAll('-', '.');
+      caption.querySelector('.depth-title').toggleAttribute('data-ui-copy', !item?.body);
       caption.querySelector('.depth-title').textContent = item?.body || (item ? '更新正文待填写' : entries.length ? '此日期没有网站更新记录' : '网站更新内容待添加');
       numbers.hidden = dayEntries.length < 2;
       if (numbers.dataset.date !== day) {

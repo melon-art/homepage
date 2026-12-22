@@ -41,8 +41,10 @@ def export_public(root=ROOT):
     if site.get('schemaVersion') != 1 or not site.get('initialized'):
         raise ValueError('请先在本机完成资料保存，未导出空白或无效数据。')
     keys = ('schemaVersion', 'revision', 'initialized', 'profileRevision',
-            'profile', 'news', 'updates', 'explore', 'blogAppearance', 'blogArticles', 'courseNotes')
+            'profile', 'news', 'updates', 'explore', 'blogAppearance', 'blogArticles', 'courseNotes', 'foodShops', 'cc')
     snapshot = {key: copy.deepcopy(site[key]) for key in keys if key in site}
+    # Static hosts cannot enforce account permissions.
+    snapshot.get('profile', {}).pop('cv', None)
     snapshot['updates'] = [x for x in snapshot.get('updates', [])
                            if x.get('status') == 'published']
     snapshot['blogArticles'] = [x for x in snapshot.get('blogArticles', [])
@@ -164,6 +166,11 @@ def export_gallery(root=ROOT):
 
 
 def gallery_preview(content):
+    data = image_preview(content, 768, quality=78, method=6)
+    return f'{hashlib.sha256(data).hexdigest()}.webp', data
+
+
+def image_preview(content, size, *, quality=76, method=4):
     try:
         from PIL import Image, ImageOps
     except ImportError as error:
@@ -171,17 +178,16 @@ def gallery_preview(content):
 
     try:
         with Image.open(BytesIO(content)) as original:
-            original.draft('RGB', (768, 768))
+            original.draft('RGB', (size, size))
             preview = ImageOps.exif_transpose(original)
     except Image.DecompressionBombError as error:
         raise ValueError('照片像素数超过预览处理上限。') from error
-    preview.thumbnail((768, 768), Image.Resampling.LANCZOS)
+    preview.thumbnail((size, size), Image.Resampling.LANCZOS)
     has_alpha = 'A' in preview.getbands() or 'transparency' in preview.info
     preview = preview.convert('RGBA' if has_alpha else 'RGB')
     buffer = BytesIO()
-    preview.save(buffer, 'WEBP', quality=78, method=6)
-    data = buffer.getvalue()
-    return f'{hashlib.sha256(data).hexdigest()}.webp', data
+    preview.save(buffer, 'WEBP', quality=quality, method=method)
+    return buffer.getvalue()
 
 
 if __name__ == '__main__':

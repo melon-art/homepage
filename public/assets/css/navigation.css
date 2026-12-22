@@ -1,6 +1,7 @@
 /* The surface floats; its shell keeps the original header space in the page. */
 :root { --navigation-bg:rgb(248 249 250 / .76); }
-.site-header .home-trigger::after {
+.site-header :is(.home-trigger,.blog-trigger)::after,
+.mobile-navigation-group summary::after {
   content:"";
   display:inline-block;
   box-sizing:content-box;
@@ -11,7 +12,8 @@
   border-width:0 1.5px 1.5px 0;
   transform:rotate(45deg);
 }
-.site-header .home-trigger[aria-expanded="true"]::after { transform:translateY(3px) rotate(225deg); }
+.site-header :is(.home-trigger,.blog-trigger)[aria-expanded="true"]::after,
+.mobile-navigation-group[open] summary::after { transform:translateY(3px) rotate(225deg); }
 .site-header .home-toggle {
   position:absolute;
   inset-inline-end:0;
@@ -247,7 +249,5 @@ html:has(.mobile-navigation-drawer[open]) { overflow:hidden; }
 .site-header [data-blog-menu] { position:relative; flex:none; display:flex; align-items:center; }
 .site-header [data-blog-menu].is-open .nav-label::after { transform:scaleX(1); }
 .site-header [data-blog-menu] [aria-current="page"] { color:var(--gold,#866b35); }
-.mobile-navigation-group summary { cursor:pointer; }
-.mobile-navigation-group summary::after { content:"+"; }
-.mobile-navigation-group[open] summary::after { content:"−"; }
+.site-header .blog-trigger, .mobile-navigation-group summary { cursor:pointer; }
 .mobile-navigation-group > div { display:grid; gap:4px; padding-inline-start:18px; }

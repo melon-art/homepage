@@ -47,14 +47,22 @@
     .account-row [data-admin="true"] { color: var(--gold); font-weight: 600; }
     .account-action { text-align: center; }
     .account-row button { width: 100%; padding-inline: 12px; }
+    .account-permission { grid-column: 1 / -1; display: flex; gap: 8px 20px; align-items: center; flex-wrap: wrap; margin: -8px 0 0; color: var(--body-ink); font-weight: 400; }
+    .account-permission select { min-height: 44px; max-width: 100%; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--paper); font: inherit; color: var(--gold); }
+    .account-permission select:disabled { color: var(--muted); }
     @media (max-width: 900px) {
       .account-row { grid-template-columns: 1fr auto; gap: 12px; }
       .account-row > div:first-child { grid-column: 1 / -1; min-width: 0; }
       .account-action { text-align: right; }
+      .account-permission { margin-top: 0; gap: 8px; justify-content: space-between; }
     }
   </style>
+  <link rel="stylesheet" href="assets/css/language.css?v=32880e939e9e">
+  <script src="assets/js/language.js?v=890955226a2b" defer></script>
+  <link rel="stylesheet" href="assets/css/notice.css?v=e08b2f3439f7">
+  <script src="assets/js/notice.js?v=e1f2b16ed469" defer></script>
   <script src="assets/js/planet-avatar.js?v=4bdc325c6c3c" defer></script>
-  <script src="assets/js/site-pages.js?v=8ceed00a940a" defer></script><script src="assets/js/auth.js?v=23e7fd966255" defer></script>
+  <script src="assets/js/site-pages.js?v=8ceed00a940a" defer></script><script src="assets/js/auth.js?v=de406532de56" defer></script>
   <link rel="stylesheet" href="assets/css/blog-settings-nav.css?v=d6082bcf99df">
   <link rel="stylesheet" href="assets/css/storage-report.css?v=217ac859f9e1">
   <script src="assets/js/storage.js?v=896fbc322172" defer></script>
@@ -154,6 +162,7 @@
       </section>
       <section class="settings-main" id="management" aria-labelledby="management-title" hidden>
         <h1 id="management-title">账号管理</h1>
+        <p class="settings-note">简历下载默认仅限管理员。单独设置的权限会保留，选择「跟随角色」可恢复默认。</p>
         <p class="settings-note" id="account-count"></p>
         <div class="account-tools">
           <input type="search" id="account-search" aria-label="搜索账号名" placeholder="搜索账号名">
@@ -169,6 +178,13 @@
             </div>
             <span class="account-role"></span>
             <div class="account-action"><button type="button" class="save-button"></button></div>
+            <label class="account-permission">下载简历
+              <select name="cvDownload">
+                <option value="inherit">跟随角色</option>
+                <option value="allow">允许</option>
+                <option value="deny">禁止</option>
+              </select>
+            </label>
           </li>
         </template>
       </section>

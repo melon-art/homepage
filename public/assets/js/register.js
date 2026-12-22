@@ -4,7 +4,8 @@
   const backLink = document.getElementById('register-back');
   const params = new URLSearchParams(location.search);
   const switching = params.has('switch');
-  if (params.get('next') === 'social') backLink.href = 'login.html?next=social';
+  const next = params.get('next');
+  if (next === 'social' || next === 'messages') backLink.href = 'login.html?next=' + next;
   if (switching) {
     backLink.href = 'login.html?switch=1';
     backLink.textContent = '返回切换账号';

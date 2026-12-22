@@ -24,7 +24,7 @@
     allowed = writable && !!current;
     if (SiteStorage.online) {
       input.accept = '.pdf,.jpg,.jpeg,.png';
-      byId('material-help').textContent = '支持 PDF、JPG 和 PNG，每份不超过 50 MB。Office 文档请先导出为 PDF。保存后所有读者均可下载原件。';
+      byId('material-help').textContent = '支持 PDF、JPG 和 PNG，每份不超过 100 MB。Office 文档请先导出为 PDF。保存后所有读者均可下载原件。';
     }
     add.hidden = !allowed;
     message(status, admin && !writable ? '请重启本地网站服务并刷新，再添加资料。' : '');
@@ -54,9 +54,9 @@
       input.value = '';
       return message(feedback, '线上支持 PDF、JPG 和 PNG，请先将 Office 文档导出为 PDF。');
     }
-    if (!/\.(pdf|pptx?|jpe?g|png|docx?)$/i.test(file.name) || !file.size || file.size > 50 * 1024 * 1024) {
+    if (!/\.(pdf|pptx?|jpe?g|png|docx?)$/i.test(file.name) || !file.size || file.size > 100 * 1024 * 1024) {
       input.value = '';
-      return message(feedback, '请选择支持的格式，文件不能为空或超过 50 MB。');
+      return message(feedback, '请选择支持的格式，文件不能为空或超过 100 MB。');
     }
     if (!draft.title && (!name.value.trim() || name.value === draft.defaultName)) {
       name.value = draft.defaultName = file.name.replace(/\.[^.]+$/, '');

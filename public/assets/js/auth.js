@@ -54,7 +54,11 @@
     const session = document.getElementById('login-session');
     const params = new URLSearchParams(location.search);
     const switching = params.has('switch');
-    if (params.get('next') === 'social') document.getElementById('register-link').href = entryURL('register.html?next=social');
+    const next = params.get('next');
+    const article = params.get('article') || '';
+    if (next === 'social' || next === 'messages') {
+      document.getElementById('register-link').href = entryURL('register.html?next=' + next);
+    }
     if (switching) {
       document.querySelector('h1').textContent = '切换账号';
       document.getElementById('register-link').href = 'register.html?switch=1';
@@ -70,8 +74,18 @@
     if (!switching) bindLogout(status, () => location.replace('login.html?signed-out=1'));
     bindForm(login, status, async data => {
       const { user } = await request('login', data);
-      if (params.get('next') === 'course-notes') location.replace(entryURL('course-notes.html'));
-      else if (params.get('next') === 'social') location.replace(entryURL('social.html#mine'));
+      if (params.get('next') === 'home') location.replace(entryURL('index.html'));
+      else if (params.get('next') === 'course-notes') location.replace(entryURL('course-notes.html'));
+      else if (params.get('next') === 'food-comments') location.replace(entryURL('food-map-darongcheng.html') + '#food-comments');
+      else if (params.get('next') === 'food-map') {
+        const shop = params.get('shop') || '';
+        location.replace(entryURL('food-map-darongcheng.html') + (/^[a-z]{1,24}$/.test(shop) ? '#shop-' + shop : ''));
+      }
+      else if (next === 'messages') location.replace(entryURL('social.html#messages'));
+      else if (next === 'social') location.replace(entryURL('social.html#mine'));
+      else if (next === 'blog-article' && /^[A-Za-z0-9_-]{1,100}$/.test(article)) {
+        location.replace(entryURL('blog-article.html?id=' + article + '#article-comments'));
+      }
       else location.replace(entryURL(user.role === 'editor' ? 'settings.html' : 'index.html'));
     });
   }
@@ -149,6 +163,18 @@
         const label = row.querySelector('.account-role');
         label.textContent = admin ? '管理员' : '普通用户';
         label.dataset.admin = String(admin);
+        const cv = row.querySelector('select[name="cvDownload"]');
+        cv.options[0].textContent = '跟随角色（' + (admin ? '允许' : '禁止') + '）';
+        cv.value = account.cvDownload || 'inherit';
+        cv.disabled = !enabled || id === actorId || !account.cvDownload;
+        cv.dataset.id = id;
+        cv.setAttribute('aria-label', '下载简历 · ' + username);
+        cv.addEventListener('change', () => {
+          const choice = cv.selectedOptions[0].textContent;
+          if (confirm('将「' + username + '」的简历下载权限设为「' + choice + '」？')) {
+            load({ actorId, id, version, cvDownload: cv.value });
+          } else cv.value = account.cvDownload;
+        });
         if (id === actorId || !enabled) {
           row.querySelector('.account-action').textContent = id === actorId ? '当前账号' : '';
         } else {
@@ -183,10 +209,10 @@
       status.dataset.error = 'false';
       status.textContent = change ? '正在保存…' : '正在读取账号…';
       try {
-        const data = await request(change ? 'role' : 'accounts', change);
+        const data = await request(change?.cvDownload ? 'permissions' : change ? 'role' : 'accounts', change);
         if (current !== revision) return;
         render(data);
-        status.textContent = !change ? '' : change.role === 'editor'
+        status.textContent = !change ? '' : change.cvDownload ? '简历下载权限已更新。' : change.role === 'editor'
           ? '已设为管理员，对方需重新登录。' : '已恢复为普通用户。';
       } catch (error) {
         if (current !== revision) return;
@@ -198,7 +224,8 @@
         if (current === revision) {
           refresh.disabled = false;
           list.inert = false;
-          if (change) list.querySelector('button[data-id="' + change.id + '"]')?.focus({ preventScroll: true });
+          const control = change?.cvDownload ? 'select' : 'button';
+          if (change) list.querySelector(control + '[data-id="' + change.id + '"]')?.focus({ preventScroll: true });
         }
       }
     }

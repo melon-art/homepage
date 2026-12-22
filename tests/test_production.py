@@ -11,6 +11,7 @@ import unittest
 from server.production import create_server
 from server.online_store import OnlineStore
 from server.deploy_ecs import live_config, proxy_config
+from server import course_files
 
 
 class PublishedSiteTest(unittest.TestCase):
@@ -43,6 +44,54 @@ class PublishedSiteTest(unittest.TestCase):
                            None if data is None else json.dumps(data), headers)
             response = client.getresponse()
             return response.status, response.headers, response.read()
+
+    def test_cc_is_public_to_read_and_admin_only_to_save(self):
+        site, drafts = self.http.store.read()
+        site['explore'] = [dict(id='concepts')]
+        self.http.store.commit(site, drafts)
+        payload = dict(expected=0, value=dict(notes=[dict(text='测试')], photos=[]))
+        self.assertEqual(self.request('/api/cc', payload)[0], 403)
+        admin = self.admin()
+        self.assertTrue(json.loads(self.request('/api/state', cookie=admin)[2])['canEditCC'])
+        self.assertEqual(self.request('/api/cc', payload, admin)[0], 200)
+        public = json.loads(self.request('/api/state')[2])
+        self.assertFalse(public['canEditCC'])
+        self.assertEqual(public['cc'], dict(payload['value'], revision=1))
+
+    def test_blog_comments_proxy_requires_https_same_origin_session(self):
+        site, drafts = self.http.store.read()
+        site['blogArticles'] = [dict(id='article', status='published')]
+        self.http.store.commit(site, drafts)
+        route = '/api/blog/comments?articleId=article'
+        cookie = self.admin()
+        planet = json.loads(self.request(route, cookie=cookie)[2])['me']
+        payload = dict(planet=planet, body='public blog comment')
+        self.assertEqual(self.request(route, payload)[0], 401)
+        self.assertEqual(self.request(route, payload, cookie, Origin='')[0], 403)
+        self.assertEqual(self.request(route, payload, cookie, **{'X-Forwarded-Proto': 'http'})[0], 403)
+        self.assertEqual(self.request(route, payload, cookie)[0], 201)
+        status, headers, body = self.request(route)
+        self.assertEqual((status, headers['Cache-Control']), (200, 'no-store'))
+        self.assertEqual(json.loads(body)['entries'][0]['body'], payload['body'])
+
+    def test_public_messages_require_login_to_write(self):
+        route = '/api/social/messages'
+        cookie = self.admin()
+        planet = json.loads(self.request(route, cookie=cookie)[2])['me']['planet']
+        payload = dict(planet=planet, body='hello')
+        self.assertEqual(self.request(route, payload)[0], 401)
+        self.assertEqual(self.request(route, payload, cookie, Origin='')[0], 403)
+        self.assertEqual(self.request(route, payload, cookie)[0], 201)
+        message = json.loads(self.request(route)[2])['messages'][0]
+        self.assertEqual(message['body'], 'hello')
+        for change, status in [(dict(liked=True), 200), (dict(body='comment'), 201)]:
+            data = dict(planet=planet, messageId=message['id'], **change)
+            self.assertEqual(self.request(route, data)[0], 401)
+            self.assertEqual(self.request(route, data, cookie)[0], status)
+        public = json.loads(self.request(route)[2])['messages'][0]
+        self.assertEqual((public['likes'], public['liked'], public['comments']), (1, False, 1))
+        comments = json.loads(self.request(route + '?messageId=' + str(message['id']))[2])
+        self.assertEqual(comments['messages'][0]['body'], 'comment')
 
     def test_published_social_planets(self):
         route = '/api/social/planets'
@@ -131,6 +180,29 @@ class PublishedSiteTest(unittest.TestCase):
         self.assertGreater(data['sections']['内容备份'], 0)
         self.assertEqual(data['users'][0]['username'], 'admin')
         self.assertEqual(self.request(path, {}, admin)[0], 403)
+
+    def test_protected_cv_online_and_admin_override(self):
+        admin = self.admin()
+        self.http.auth.create_user('second', 'password2', 'editor')
+        other = self.request('/api/auth/login', dict(username='second', password='password2'))[1]['Set-Cookie'].split(';')[0]
+        pdf = b'%PDF-1.5 example'
+        cv = dict(name='protected.pdf', data='data:application/pdf;base64,' + base64.b64encode(pdf).decode())
+        self.assertEqual(self.request('/api/profile', dict(expected=2, value=dict(cv=cv)), admin)[0], 200)
+        raw = self.http.store.state()['profile']['cv']['path']
+        for path in ['/data/site.json', '/data/site.published.json', '/api/state']:
+            self.assertNotIn(raw.encode(), self.request(path)[2])
+        for path in [raw, raw.replace('uploads/', 'published/')]:
+            self.assertEqual(self.request('/' + path, Range='bytes=0-2')[0], 404)
+        self.assertEqual(self.request('/api/cv')[0], 403)
+        self.assertEqual(self.request('/api/cv', cookie=other)[2], pdf)
+        users = json.loads(self.request('/api/auth/accounts', cookie=admin)[2])
+        target = next(r for r in users['accounts'] if r['username'] == 'second')
+        change = dict(actorId=users['actorId'], id=target['id'], version=target['version'], cvDownload='deny')
+        route = '/api/auth/permissions'
+        self.assertEqual(self.request(route, change, admin, Origin='')[0], 403)
+        self.assertEqual(self.request(route, change, admin)[0], 200)
+        self.assertEqual(self.request('/api/cv', cookie=other)[0], 403)
+        self.assertEqual(self.request('/api/cv', cookie=admin)[2], pdf)
 
     def test_live_profile_persists_without_touching_checkout(self):
         admin = self.admin()
@@ -229,6 +301,15 @@ class PublishedSiteTest(unittest.TestCase):
         payload['expected'] = catalog['revision']
         self.assertEqual(self.request('/api/course-notes', payload, admin)[0], 200)
         self.assertEqual(self.request(path)[0], 404)
+
+    def test_course_request_limit_includes_preview(self):
+        encoded = (course_files.MAX_BYTES + 2) // 3 * 4
+        self.assertGreater(course_files.REQUEST_MB * 1024**2, encoded + 6 * 1024**2 + 65536)
+        config = proxy_config()
+        course = config.split('location = /api/course-notes {')[1].split('}')[0]
+        self.assertIn(f'client_max_body_size {course_files.REQUEST_MB}m;', course)
+        self.assertIn('proxy_pass http://127.0.0.1:18765;', course)
+        self.assertIn('client_max_body_size 80m;', config.split('location ^~ /api/ {')[1].split('}')[0])
 
     def test_tls_alias_replaced_once(self):
         block = 'server { location = /data/site.json { alias /var/www/site/public/data/site.published.json; } }'

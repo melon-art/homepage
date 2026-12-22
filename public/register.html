@@ -20,7 +20,11 @@ input:is([type=checkbox],[type=radio]){width:17px;height:17px;margin:0;accent-co
 .actions button:disabled{opacity:.6;cursor:wait}
 #status[data-success=true]{color:#40564a}
 @media(max-width:480px){.card{padding:20px}.actions :is(button,a){padding:10px 16px}.avatar-row{gap:8px}.choices{gap:16px}}
-</style></head>
+</style><link rel="stylesheet" href="assets/css/language.css?v=32880e939e9e">
+  <script src="assets/js/language.js?v=890955226a2b" defer></script>
+  <link rel="stylesheet" href="assets/css/notice.css?v=e08b2f3439f7">
+  <script src="assets/js/notice.js?v=e1f2b16ed469" defer></script>
+  </head>
 <body><main><section class="card"><h1>注册账号</h1><form id="register-form" method="post" action="api/auth/register">
   <label class="field">账号名<input name="username" autocomplete="username" required></label>
   <label class="field">密码<input name="password" type="password" autocomplete="new-password" aria-describedby="register-password-help" required minlength="8"></label>
@@ -50,4 +54,4 @@ input:is([type=checkbox],[type=radio]){width:17px;height:17px;margin:0;accent-co
   </fieldset>
   <div class="actions"><button type="submit">注册</button><a id="register-back" href="login.html">返回登录</a></div>
   <p class="status" id="status" role="status"></p>
-</form><p class="hint">编辑权限由站长分配。</p></section></main><script src="assets/js/planet-avatar.js?v=4bdc325c6c3c" defer></script><script src="assets/js/register.js?v=790eaa512061" defer></script></body></html>
+</form><p class="hint">编辑权限由站长分配。</p></section></main><script src="assets/js/planet-avatar.js?v=4bdc325c6c3c" defer></script><script src="assets/js/register.js?v=bb6bbd684ba0" defer></script></body></html>

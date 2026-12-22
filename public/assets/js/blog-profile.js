@@ -69,23 +69,34 @@ document.querySelectorAll('.contact-button').forEach((button, index) => {
   const avatar = document.getElementById('blog-avatar-image');
   const background = document.getElementById('blog-background-image');
   const avatarPlaceholder = document.getElementById('avatar-placeholder');
+  const articleSidebar = Boolean(avatar.closest('.blog-detail-layout'));
   const imagePath = asset => /^assets\/(uploads|published)\/[a-f0-9]{64}\.(png|jpg|webp)$/.test(asset?.path || '') ? asset.path : '';
-  function renderImage(image, asset) {
+  function renderImage(image, asset, variant) {
     const path = imagePath(asset);
     BlogCrop.apply(image, asset?.crop);
-    if (path && image.getAttribute('src') !== path) image.src = path;
+    if (path && image.dataset.original !== path) {
+      image.src = articleSidebar && window.SiteStorage?.mode !== 'static'
+        ? 'api/blog/image/' + variant + '/' + path.split('/').at(-1) : path;
+    }
+    image.dataset.original = path;
     if (!path) image.removeAttribute('src');
     image.hidden = !path || (image.complete && !image.naturalWidth);
     return path && !image.hidden;
   }
   let requestVersion = 0;
+  function retryOriginal(image) {
+    if (!image.getAttribute('src')?.startsWith('api/blog/image/')) return false;
+    image.src = image.dataset.original;
+    return true;
+  }
   avatar.addEventListener('load', () => { avatar.hidden = false; avatarPlaceholder.hidden = true; });
   avatar.addEventListener('error', () => {
+    if (retryOriginal(avatar)) return;
     avatar.hidden = true; avatarPlaceholder.hidden = false;
     document.querySelector('.blog-avatar').setAttribute('aria-label', '头像暂时无法显示');
   });
   background.addEventListener('load', () => { background.hidden = false; });
-  background.addEventListener('error', () => { background.hidden = true; });
+  background.addEventListener('error', () => { if (!retryOriginal(background)) background.hidden = true; });
   async function refreshProfile() {
     const version = ++requestVersion;
     try {
@@ -99,9 +110,9 @@ document.querySelectorAll('.contact-button').forEach((button, index) => {
       const appearance = site.blogAppearance;
       const nickname = typeof appearance?.nickname === 'string' ? appearance.nickname.trim() : '';
       document.getElementById('blog-nickname').textContent = nickname || name || englishName || '昵称待提供';
-      avatarPlaceholder.hidden = Boolean(renderImage(avatar, appearance?.avatar));
+      avatarPlaceholder.hidden = Boolean(renderImage(avatar, appearance?.avatar, 'avatar'));
       document.querySelector('.blog-avatar').setAttribute('aria-label', imagePath(appearance?.avatar) ? (nickname || name || englishName || '个人') + '的博客头像' : '头像待提供');
-      renderImage(background, appearance?.background);
+      renderImage(background, appearance?.background, 'background');
       for (const button of document.querySelectorAll('.contact-button')) {
         const key = button.dataset.contact;
         CONTACTS[key] = typeof profile[key] === 'string' ? profile[key].trim() : '';

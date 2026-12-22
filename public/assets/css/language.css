@@ -1,0 +1,42 @@
+button.language-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: var(--gold, #866b35);
+  font: 600 .875rem/1.2 var(--font-site, sans-serif);
+  cursor: pointer;
+}
+.language-toggle svg { width: 19px; height: 19px; stroke: currentColor; stroke-width: 1.6; fill: none; }
+.language-toggle span { min-width: 1.45em; text-align: center; }
+.language-toggle:hover span { text-decoration: underline; text-underline-offset: 4px; }
+.language-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.navigation-access:has(.language-toggle) { column-gap: 8px; }
+.navigation-access:has(.language-toggle) > :is(.settings-link, .guest-links) { grid-area: 1 / 2; }
+.navigation-access .guest-links { gap: 3px; }
+:is(.news-page-header,.news-editor-header,.settings-header,.up-editor-header) > .language-toggle { margin-inline-start: auto; }
+.card > button.language-toggle { float: right; margin-block: -5px 0; }
+html[lang="en"] .mobile-navigation-heading h2 span { display: none; }
+html[lang="en"] .site-header .home-dropdown { min-width: 7rem; }
+html[lang="en"] :is(.nav-label,.settings-nav a) { white-space: nowrap; }
+@media (min-width: 821px) and (max-width: 1240px) {
+  .navigation-shell .site-header {
+    grid-template-columns: minmax(150px, 1fr) minmax(0, 3.8fr);
+    column-gap: 16px;
+  }
+  .navigation-shell .site-header nav { padding-inline-end: 0; gap: 4px; }
+  .navigation-shell .site-header :is(.nav-current,.nav-item,.settings-link) { min-width: auto; padding-inline: 5px; }
+  .navigation-shell .site-header .wordmark { font-size: clamp(1.4rem, 2.55vw, 2rem); }
+}
+@media (min-width: 821px) and (max-width: 950px) {
+  .navigation-shell .site-header :is(.nav-current,.nav-item,.settings-link,.navigation-access) { font-size: .875rem; }
+  .navigation-shell .site-header :is(.nav-current,.nav-item) { padding-inline: 2px; }
+  .site-header .navigation-access:has(.language-toggle) { column-gap: 3px; }
+}

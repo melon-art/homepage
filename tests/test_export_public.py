@@ -29,8 +29,11 @@ class ExportTests(unittest.TestCase):
         (self.root / 'data/site.json').write_text(json.dumps(self.site), encoding='utf-8')
 
     def test_only_published_content_and_referenced_files(self):
+        self.site['profile']['cv'] = {'path': 'assets/uploads/' + 'e' * 64 + '.pdf'}
+        self.save()
         before = (self.root / 'data/site.json').read_bytes()
         snapshot = export_public(self.root)
+        self.assertNotIn('cv', snapshot['profile'])
         self.assertNotIn('secret', json.dumps(snapshot))
         self.assertFalse(snapshot['canEdit'])
         self.assertEqual(snapshot['profile']['photo']['path'], 'assets/published/' + self.filename)

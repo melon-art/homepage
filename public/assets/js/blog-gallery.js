@@ -47,6 +47,17 @@
   const photoURL = photo => photo.url;
   const findAlbum = id => albums.find(album => album.id === id);
   const albumPhotos = id => photos.filter(photo => photo[4] === id);
+  const enableOrder = bindGalleryOrder(grid, async photoIds => {
+    if (!writable || !activeAlbum || busy) return;
+    setBusy(true);
+    try {
+      await save('order-photos', { id: activeAlbum, photoIds });
+      renderGallery();
+      report('');
+    } catch (error) {
+      report('排序未保存。' + error.message, true);
+    } finally { setBusy(false); }
+  });
   function element(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -202,6 +213,7 @@
     const overview = !activeAlbum;
     const visibleAlbums = albums.filter(item => item.id !== 'unfiled' || albumPhotos(item.id).length);
     const collection = overview ? photos : album ? albumPhotos(album.id) : [];
+    enableOrder(writable && Boolean(album) && collection.length > 1);
     heading.textContent = overview ? '画廊' : album?.name || '相册暂不可用';
     document.title = `${heading.textContent} · 个人博客`;
     albumBack.hidden = overview;

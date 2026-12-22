@@ -131,6 +131,9 @@ class OnlineStore(Store):
                 return self.asset_path('api/gallery-assets/' + url.rsplit('/', 1)[1], gallery=True)
         else:
             url = url.replace('assets/published/', 'assets/uploads/', 1)
-            if url.startswith('assets/uploads/') and any(asset['path'] == url for asset in attachments(self.state())):
+            site = self.state()
+            if url == (site['profile'].get('cv') or {}).get('path'):
+                raise Problem('附件未公开。', 404)
+            if url.startswith('assets/uploads/') and any(asset['path'] == url for asset in attachments(site)):
                 return self.asset_path(url)
         raise Problem('附件未公开或已移除。', 404)

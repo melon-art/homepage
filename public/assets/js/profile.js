@@ -5,7 +5,7 @@
 
   const limits = {
     name: 80, degree: 120, englishName: 80, school: 120, department: 120, major: 120,
-    introduction: 10000,
+    introduction: 10000, introductionZh: 10000, noticeZh: 10000, noticeEn: 10000,
     phone: 80, email: 254, wechat: 300, instagram: 500, xiaohongshu: 500, bilibili: 500
   };
   const assetLimits = { photo: 1024 * 1024, cv: 2 * 1024 * 1024 };
@@ -30,9 +30,15 @@
       if (value[key] !== undefined && typeof value[key] !== 'string') throw new Error('Invalid field');
       result[key] = (value[key] || '').trim().slice(0, limit);
     }
+    result.introductionZhRuns = AboutContent.normalize(value.introductionZhRuns, result.introductionZh);
     result.introductionRuns = AboutContent.normalize(value.introductionRuns, result.introduction);
     for (const key of Object.keys(assetLimits)) {
       const asset = value[key];
+      if (key === 'cv' && (value.cvAccess || asset?.keep === true)) {
+        const access = value.cvAccess || asset;
+        result.cv = { keep: true, name: access.name || '简历.pdf', allowed: access.allowed === true };
+        continue;
+      }
       if (!allowStoredPaths || !asset?.path) {
         result[key] = normalizeAsset(asset, key);
         continue;
@@ -48,10 +54,15 @@
   }
 
   async function read() { return normalize(await SiteStorage.profile()); }
-  async function write(value, expected) { return normalize(await SiteStorage.saveProfile(normalize(value), expected)); }
+  async function write(value, expected) {
+    const profile = normalize(value);
+    if (profile.cv?.keep) profile.cv = { keep: true };
+    return normalize(await SiteStorage.saveProfile(profile, expected));
+  }
 
   function fileLink(href, profile) {
     const text = Object.fromEntries(Object.keys(limits).map(key => [key, profile[key]]));
+    text.introductionZhRuns = profile.introductionZhRuns;
     text.introductionRuns = profile.introductionRuns;
     return href.split('#')[0] + '#profile-edit=' + encodeURIComponent(JSON.stringify(text));
   }
@@ -66,8 +77,12 @@
     let saving = false;
     for (const key of Object.keys(limits)) form.elements.namedItem(key).value = profile[key];
     const aboutEditor = AboutContent.createEditor(form, profile);
+    const chineseEditor = AboutContent.createEditor(form, profile, 'introductionZh');
     if (isLocalFile) homeLink.href = fileLink(homeLink.getAttribute('href'), profile);
     const draftAssets = { photo: profile.photo, cv: profile.cv };
+    if (profile.cv?.keep && !profile.cv.allowed && !SiteStorage.online) {
+      document.querySelector('#cv-help').append(' 下载含简历的完整备份需登录有简历下载权限的管理员账号。');
+    }
     const pending = new Set();
     const revisions = { photo: 0, cv: 0 };
 
@@ -176,7 +191,7 @@
       event.preventDefault();
       if (saving || pending.size || !form.reportValidity()) return;
       let about;
-      try { about = aboutEditor.snapshot(); } catch (_) { return; }
+      try { about = { ...aboutEditor.snapshot(), ...chineseEditor.snapshot() }; } catch (_) { return; }
       const values = Object.fromEntries(Object.keys(limits).map(key => [key, form.elements.namedItem(key).value]));
       try {
         saving = true; updateBusy();
@@ -196,6 +211,21 @@
     const contactDefaults = typeof CONTACTS === 'undefined' ? {} : { ...CONTACTS };
     let currentCv = null;
 
+    let currentProfile;
+    function showText() {
+      if (!currentProfile) return;
+      const english = document.documentElement.lang === 'en';
+      const key = !english && currentProfile.introductionZh ? 'introductionZh' : 'introduction';
+      for (const [element, fallback] of defaults) {
+        if (element === aboutTarget) continue;
+        const field = element.dataset.profileField;
+        const name = english && field === 'name' && currentProfile.englishName;
+        element.textContent = name || currentProfile[field] || window.SiteLanguage.t(fallback);
+      }
+      aboutTarget.lang = key === 'introductionZh' || (!currentProfile[key] && !english) ? 'zh-CN' : 'en';
+      aboutDisclosure.update(currentProfile[key] || window.SiteLanguage.t(defaults.get(aboutTarget)), currentProfile[key + 'Runs']);
+    }
+    window.addEventListener('site-language-change', showText);
     let generation = 0;
     async function render() {
       const current = ++generation;
@@ -204,7 +234,8 @@
         profile = normalize(await SiteStorage.profile({ hydrate: false }), { allowStoredPaths: true });
       } catch (error) { if (typeof notify === "function") notify(error.message); return; }
       if (current !== generation) return;
-      for (const [element, fallback] of defaults) element.textContent = profile[element.dataset.profileField] || fallback;
+      currentProfile = profile;
+      showText();
       portrait.classList.toggle('has-photo', Boolean(profile.photo));
       if (profile.photo) {
         const image = portrait.querySelector('img') || document.createElement('img');
@@ -233,30 +264,45 @@
         button.setAttribute('aria-label', '复制' + button.dataset.label + ((profile[key] || contactDefaults[key]) ? '' : '（资料待提供）'));
       });
       currentCv = profile.cv;
-      cvButton.disabled = !currentCv;
-      cvButton.querySelector('[data-cv-label]').textContent = currentCv ? '下载简历' : '简历待上传';
-      cvButton.setAttribute('aria-label', currentCv ? '下载简历 PDF' : '简历待上传，暂不可下载');
-      aboutDisclosure.update(profile.introduction || defaults.get(aboutTarget), profile.introductionRuns);
+      const guest = document.body.dataset.signedIn !== 'true';
+      const label = !currentCv ? '简历待上传' : currentCv.allowed ? '下载简历'
+        : SiteStorage.mode === 'static' ? '简历仅限正式站下载'
+        : guest ? '登录后查看下载权限' : '暂无简历下载权限';
+      cvButton.disabled = !currentCv || (!currentCv.allowed && (!guest || SiteStorage.mode === 'static'));
+      cvButton.querySelector('[data-cv-label]').textContent = label;
+      cvButton.setAttribute('aria-label', currentCv?.allowed ? '下载简历 PDF' : label);
       if (isLocalFile) {
         const link = document.querySelector('[data-settings-link]');
         if (link) link.href = fileLink(link.getAttribute('href'), profile);
       }
     }
 
-    cvButton.addEventListener('click', () => {
+    cvButton.addEventListener('click', async () => {
       if (!currentCv) return;
-      let url = currentCv.path;
-      if (!url) {
-        const bytes = Uint8Array.from(atob(currentCv.data.split(',')[1]), character => character.charCodeAt(0));
-        url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      if (!currentCv.allowed) {
+        if (document.body.dataset.signedIn !== 'true') location.assign('login.html?next=home');
+        return;
       }
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = currentCv.name;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      if (url.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(url), 30000);
+      cvButton.disabled = true;
+      try {
+        const response = await fetch('api/cv', { cache: 'no-store', credentials: 'same-origin' });
+        if (!response.ok || response.headers.get('Content-Type') !== 'application/pdf') {
+          throw new Error(response.status === 403 ? '当前账号没有简历下载权限。' : '简历暂时无法下载。');
+        }
+        const link = document.createElement('a');
+        const url = URL.createObjectURL(await response.blob());
+        link.href = url;
+        link.download = currentCv?.name || '简历.pdf';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+      } catch (error) {
+        if (typeof notify === 'function') notify(error.message);
+        await render();
+      } finally {
+        if (currentCv?.allowed) cvButton.disabled = false;
+      }
     });
     render();
     window.addEventListener('pageshow', render);

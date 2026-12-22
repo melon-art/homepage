@@ -5,8 +5,12 @@
   <link rel="icon" href="favicon.ico?v=melon-1" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=melon-1">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=melon-1">
-<link rel="stylesheet" href="assets/css/blog.css?v=56d931f0b7e2"><link rel="stylesheet" href="assets/css/navigation.css?v=b4b812ce8a99">
-<script src="assets/js/file-store.js?v=d6479c718386" defer></script><script src="assets/js/site-pages.js?v=8ceed00a940a" defer></script><script src="assets/js/navigation.js?v=511ea9477633" defer></script><script src="assets/js/blog-articles.js?v=b37777a69b42" defer></script><script src="assets/js/blog.js?v=05d90429005a" defer></script><script src="assets/js/blog-crop.js?v=f3e60a69fd02" defer></script><script src="assets/js/blog-profile.js?v=21300ee41670" defer></script><script src="assets/js/blog-article.js?v=d861916070d7" defer></script></head>
+<link rel="stylesheet" href="assets/css/blog.css?v=8ace22392086"><link rel="stylesheet" href="assets/css/navigation.css?v=72d59d5e7ebd">
+<link rel="stylesheet" href="assets/css/language.css?v=32880e939e9e">
+  <script src="assets/js/language.js?v=890955226a2b" defer></script>
+  <link rel="stylesheet" href="assets/css/notice.css?v=e08b2f3439f7">
+  <script src="assets/js/notice.js?v=e1f2b16ed469" defer></script>
+  <script src="assets/js/file-store.js?v=cba4b22fb24e" defer></script><script src="assets/js/site-pages.js?v=8ceed00a940a" defer></script><script src="assets/js/navigation.js?v=018c61b3a7f1" defer></script><script src="assets/js/blog-articles.js?v=b37777a69b42" defer></script><script src="assets/js/blog.js?v=6d8e003a6341" defer></script><script src="assets/js/blog-crop.js?v=f3e60a69fd02" defer></script><script src="assets/js/blog-profile.js?v=9954e87f4c2f" defer></script><script src="assets/js/blog-article.js?v=e372d9002472" defer></script></head>
 <body><div class="page"><div class="navigation-shell" data-site-navigation><div class="navigation-surface"><header class="site-header">
       <div class="navigation-identity"><a class="wordmark" href="index.html">Zijian Guo</a><span class="navigation-account-name" hidden></span></div>
       <div class="navigation-wrap">
@@ -22,7 +26,7 @@
           </div>
           <button class="nav-item" data-section-id="research" type="button" aria-disabled="true" aria-label="研究方向，待更新"><span class="nav-label">研究方向</span></button>
           <button class="nav-item" data-section-id="coursework" type="button" aria-disabled="true" aria-label="课程笔记，待更新"><span class="nav-label">课程笔记</span></button>
-          <div class="home-menu" data-blog-menu><a class="nav-item blog-current" href="blog.html" data-page-id="hobbies" aria-current="location"><span class="nav-label">个人博客</span></a></div>
+          <div class="home-menu" data-blog-menu><button type="button" class="nav-item blog-trigger blog-current" aria-expanded="false"><span class="nav-label">个人博客</span></button></div>
           <button class="nav-item" data-section-id="activities" type="button" aria-disabled="true" aria-label="探索广场，待更新"><span class="nav-label">探索广场</span></button>
           <button class="nav-item" data-section-id="social" type="button" aria-disabled="true" aria-label="社交空间，待更新"><span class="nav-label">社交空间</span></button>
           <div class="navigation-access">
@@ -53,16 +57,28 @@
 <article id="article-detail" aria-live="polite"><p>正在加载文章…</p></article>
 <section class="article-comments" id="article-comments" aria-labelledby="comment-title" hidden>
   <h2 id="comment-title">评论</h2>
-  <form class="comment-form" id="comment-form">
+  <a class="comment-login" id="comment-login" hidden>登录后评论或点赞</a>
+  <form class="comment-form" id="comment-form" hidden>
     <textarea id="comment-body" name="message" aria-label="写评论" placeholder="写评论…" rows="1" maxlength="1000" required></textarea>
     <div class="comment-actions">
       <button type="submit">提交评论</button>
-      <span class="comment-note">评论和回复保存在当前浏览器。</span>
+      <span class="comment-note">评论将公开显示你的账号名。</span>
     </div>
-    <span id="comment-feedback" role="status"></span>
   </form>
-  <p id="comment-empty" class="comment-note">暂无评论</p>
+  <p id="comment-feedback" class="comment-note" role="status"></p>
+  <p id="comment-list-status" class="comment-note" role="status">正在读取评论…</p>
   <ol class="comment-list" id="comment-list" aria-label="评论列表" hidden></ol>
+  <button class="comment-more" id="comment-more" type="button" hidden>查看更多评论</button>
+  <template id="comment-controls">
+    <button type="button" class="comment-like" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.6C10 19 2.5 14 2.5 8.3a5 5 0 0 1 9.5-2.1 5 5 0 0 1 9.5 2.1C21.5 14 14 19 12 20.6Z"/></svg>
+      <span></span>
+    </button>
+    <button type="button" class="comment-reply-toggle" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.4c0 4.6-4 8.2-9 8.2a10 10 0 0 1-4.3-1L3 20l1.4-4.3A7.5 7.5 0 0 1 3 11.4C3 6.8 7 3.2 12 3.2s9 3.6 9 8.2Z"/><path d="M8 10h8m-8 3h5"/></svg>
+      <span></span>
+    </button>
+  </template>
 </section>
 </div></main></div><div class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   <div class="copy-recovery" role="region" aria-labelledby="copy-recovery-label" hidden>

@@ -34,7 +34,7 @@
       note.hidden = true;
     }
   });
-  document.querySelectorAll('button.nav-item').forEach(button => {
+  document.querySelectorAll('button.nav-item[aria-disabled="true"]').forEach(button => {
     button.addEventListener('click', () => { note.textContent = button.textContent + '栏目待更新'; note.hidden = false; });
   });
   const list = document.getElementById('article-list');

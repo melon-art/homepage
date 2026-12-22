@@ -228,6 +228,28 @@ class StorageTests(unittest.TestCase):
         with self.assertRaisesRegex(Problem, '超限'):
             self.store.asset(attachment(limit + 1), 'gallery')
 
+    def test_gallery_order_is_album_scoped_and_published(self):
+        self.initialize()
+
+        def save(action, expected, **value):
+            return self.store.mutate('blog-gallery', dict(action=action, expected=expected, value=value))['blogGallery']
+
+        save('create-album', 0, id='test', name='Test')
+        for revision, key in enumerate('axbcdyef', 1):
+            save('add-photo', revision, id=key, albumId='unfiled' if key in 'xy' else 'test',
+                 width=1, height=1, image=dict(name=key + '.png', data=PNG))
+        for invalid in [list('abcde'), list('abcdee'), list('abcdex'), ['a'] * 5 + [{}]]:
+            with self.assertRaises(Problem):
+                save('order-photos', 9, id='test', photoIds=invalid)
+        order = list('fabcde')
+        result = save('order-photos', 9, id='test', photoIds=order)
+        self.assertEqual([p['id'] for p in result['photos']], list('fxabcyde'))
+        with self.assertRaises(Problem):
+            save('order-photos', 9, id='test', photoIds=list('abcdef'))
+        save('order-photos', 10, id='unfiled', photoIds=['y', 'x'])
+        save('visibility', 11, id='test', public=True)
+        self.assertEqual([p['id'] for p in export_gallery(self.root)['photos']], order)
+
     def test_gallery_import_privacy_revision_and_export(self):
         self.initialize()
 

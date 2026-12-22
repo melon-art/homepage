@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {AnimatePresence, MotionConfig, animate, motion, useMotionValue, useMotionValueEvent, useReducedMotion, useSpring, useTransform} from 'framer-motion';
+import CCContent from './cc/CC.jsx';
 import FoodMap from './food-map/FoodMap.jsx';
 import FoodRecommendations from './food-map/FoodRecommendations.jsx';
 
@@ -36,9 +37,11 @@ function Header({navigate}){
         {SitePages.sections.filter(section => section.id !== 'home').map(section => {
           const href = SitePages.resolve(section.primary);
           const current = section.id === 'activities';
+          if (section.menu) return <div className="home-menu" key={section.id} data-blog-menu>
+            <button type="button" className="nav-item blog-trigger" aria-expanded="false"><span className="nav-label">{section.label}</span></button>
+          </div>;
           if (!href) return <button className="nav-item" key={section.id} type="button" aria-disabled="true" aria-label={section.label + '，待更新'} onClick={() => setNotice(section.label + '栏目待更新')}><span className="nav-label">{section.label}</span></button>;
-          const link = <a className={current ? 'nav-current' : 'nav-item'} key={section.id} href={href} data-section-id={section.id} onClick={current ? navigate : undefined} aria-current={current ? 'page' : undefined}><span className="nav-label">{section.label}</span></a>;
-          return section.menu ? <div className="home-menu" key={section.id} data-blog-menu>{link}</div> : link;
+          return <a className={current ? 'nav-current' : 'nav-item'} key={section.id} href={href} data-section-id={section.id} onClick={current ? navigate : undefined} aria-current={current ? 'page' : undefined}><span className="nav-label">{section.label}</span></a>;
         })}
         <div className="navigation-access">
           <div className="guest-links"><a href="login.html">登录</a><span aria-hidden="true">/</span><a href="register.html">注册</a></div>
@@ -191,9 +194,15 @@ function Deck({navigate,sections}){
   </motion.main>
 }
 
-function DestinationPicker({sections}) {
-  const [id,select]=useState(sections[0].id);
+function DestinationPicker({sections,navigate}) {
+  const [id,select]=useState(()=>{
+    // A full navigation from the mobile drawer creates a new history entry.
+    const referrer=document.referrer && new URL(document.referrer);
+    const fromCC=referrer && referrer.origin===location.origin && referrer.pathname.endsWith('/concepts.html');
+    return history.state?.fromCC || fromCC ? 'concepts' : sections[0].id;
+  });
   const current=sections.find(s=>s.id===id)||sections[0];
+  const enter=current.id==='concepts'?navigate:undefined;
   const index=sections.indexOf(current);
   const imageFor=s=>s.image?.path || 'explore/assets/'+s.id+'-scene.webp';
   function fallback(event){
@@ -230,13 +239,13 @@ function DestinationPicker({sections}) {
     <h1 lang="en">Choose a Destination</h1>
     {choices(false)}
     <div className="panorama">
-      <a href={current.file} aria-label={'进入'+current.name}>
+      <a href={current.file} onClick={enter} aria-label={'进入'+current.name}>
         <img key={imageFor(current)} data-id={current.id} data-name={current.name} onError={fallback} src={imageFor(current)} alt="" draggable="false"/>
       </a>
       {arrow(-1)}{arrow(1)}
     </div>
     <div className="place-name">
-      {arrow(-1)}<a aria-live="polite" href={current.file}>{current.name}</a>{arrow(1)}
+      {arrow(-1)}<a aria-live="polite" href={current.file} onClick={enter}>{current.name}</a>{arrow(1)}
     </div>
     {choices(true)}
   </main>;
@@ -257,6 +266,8 @@ function App(){
   useEffect(()=>{const pop=()=>setPath(location.pathname);addEventListener('popstate',pop);return()=>removeEventListener('popstate',pop)},[]);
   const section=sections?.find(item=>path.endsWith('/'+item.file)),isDeck=path.endsWith('/explore.html'),hasCards=!!sections?.length;
   const wheel=isDeck && new URLSearchParams(location.search).get('view')==='wheel';
+  const isCC=section?.id==='concepts';
+  const isPicker=isDeck&&hasCards&&!wheel;
   const isFoodMap=section?.id==='food';
   const foodRecommendation=path.endsWith('/food-map-darongcheng.html')?'darongcheng':path.endsWith('/food-map-wudaokou.html')?'wudaokou':null;
   const isFoodRecommendation=!!foodRecommendation;
@@ -265,8 +276,16 @@ function App(){
     if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
     const url=new URL(event.currentTarget.href),allowed=['explore.html',...(sections||[]).map(item=>item.file)].some(file=>new URL(file,document.baseURI).pathname===url.pathname);
     if(url.origin!==location.origin||!allowed)return;
-    event.preventDefault();history.pushState(null,'',url.pathname+url.search+url.hash);setPath(url.pathname);scrollTo({top:0,behavior:'instant'});
+    event.preventDefault();
+    if(isPicker && url.pathname.endsWith('/concepts.html')){
+      // Restore the selected cover when the browser returns to this entry.
+      history.replaceState({...history.state,fromCC:true},'');
+    }
+    const state=isCC && url.pathname.endsWith('/explore.html') ? {fromCC:true} : null;
+    history.pushState(state,'',url.pathname+url.search+url.hash);
+    setPath(url.pathname);
+    scrollTo({top:0,behavior:'instant'});
   }
-  return <MotionConfig reducedMotion="user"><div className={'page-shell'+(isDeck&&hasCards?(wheel?' is-wheel':' is-picker'):'')+(isFoodMap?' is-food-map':'')+(isFoodMap||isFoodRecommendation?' is-food-editorial':'')}><Header navigate={navigate}/>{loadError&&sections&&<p className="explore-load-status" role="status">{loadError}</p>}<AnimatePresence mode="wait" initial={!reduced}>{!sections?<main key="loading" className="explore-empty" role="status"><p>{loadError||'正在读取探索广场…'}</p></main>:isFoodRecommendation?<FoodRecommendations key={foodRecommendation+'-recommendations'} regionId={foodRecommendation}/>:isFoodMap?<FoodMap key="food-map-preview"/>:section?<Destination key={section.id} section={section} navigate={navigate}/>:isDeck&&hasCards&&!wheel?<DestinationPicker key="picker" sections={sections}/>:isDeck&&hasCards?<Deck key={'deck:'+sections.map(item=>item.id).join('-')} sections={sections} navigate={navigate}/>:<main key="empty" className="explore-empty"><h1>{isDeck?'探索广场':'该板块已移除'}</h1><p>{isDeck?'暂无探索板块。':'可以返回探索广场浏览其他板块。'}</p><a href={isDeck?'index.html':'explore.html'}>{isDeck?'返回主页':'返回探索广场'}</a></main>}</AnimatePresence></div></MotionConfig>
+  return <MotionConfig reducedMotion="user"><div className={'page-shell'+(isPicker?' is-picker':isCC?' is-cc':wheel&&hasCards?' is-wheel':'')+(isFoodMap?' is-food-map':'')+(isFoodMap||isFoodRecommendation?' is-food-editorial':'')}><Header navigate={navigate}/>{loadError&&sections&&<p className="explore-load-status" role="status">{loadError}</p>}<AnimatePresence mode="wait" initial={!reduced}>{!sections?<main key="loading" className="explore-empty" role="status"><p>{loadError||'正在读取探索广场…'}</p></main>:isFoodRecommendation?<FoodRecommendations key={foodRecommendation+'-recommendations'} regionId={foodRecommendation}/>:isFoodMap?<FoodMap key="food-map-preview"/>:isCC?<CCContent key="cc-content" section={section} navigate={navigate}/>:section?<Destination key={section.id} section={section} navigate={navigate}/>:isPicker?<DestinationPicker key="picker" sections={sections} navigate={navigate}/>:isDeck&&hasCards?<Deck key={'deck:'+sections.map(item=>item.id).join('-')} sections={sections} navigate={navigate}/>:<main key="empty" className="explore-empty"><h1>{isDeck?'探索广场':'该板块已移除'}</h1><p>{isDeck?'暂无探索板块。':'可以返回探索广场浏览其他板块。'}</p><a href={isDeck?'index.html':'explore.html'}>{isDeck?'返回主页':'返回探索广场'}</a></main>}</AnimatePresence></div></MotionConfig>
 }
 createRoot(document.querySelector('#root')).render(<App/>);

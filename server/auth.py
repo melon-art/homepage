@@ -65,6 +65,45 @@ class AuthStore:
                 user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
                 public_key TEXT NOT NULL UNIQUE
             );
+            CREATE TABLE IF NOT EXISTS social_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                body TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS social_messages_author ON social_messages(user_id);
+            CREATE TABLE IF NOT EXISTS social_comments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                message_id INTEGER NOT NULL REFERENCES social_messages(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                body TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS social_comments_thread ON social_comments(message_id, id);
+            CREATE INDEX IF NOT EXISTS social_comments_author ON social_comments(user_id);
+            CREATE TABLE IF NOT EXISTS social_likes (
+                message_id INTEGER NOT NULL REFERENCES social_messages(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                PRIMARY KEY (message_id, user_id)
+            );
+            CREATE INDEX IF NOT EXISTS social_likes_author ON social_likes(user_id);
+            CREATE TABLE IF NOT EXISTS blog_comments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                article_id TEXT NOT NULL,
+                parent_id INTEGER REFERENCES blog_comments(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                body TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS blog_comments_thread ON blog_comments(article_id, parent_id, id);
+            CREATE INDEX IF NOT EXISTS blog_comments_parent ON blog_comments(parent_id);
+            CREATE INDEX IF NOT EXISTS blog_comments_author ON blog_comments(user_id);
+            CREATE TABLE IF NOT EXISTS blog_likes (
+                comment_id INTEGER NOT NULL REFERENCES blog_comments(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                PRIMARY KEY (comment_id, user_id)
+            );
+            CREATE INDEX IF NOT EXISTS blog_likes_author ON blog_likes(user_id);
             CREATE TABLE IF NOT EXISTS upload_owners (
                 asset TEXT PRIMARY KEY,
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE
@@ -80,6 +119,12 @@ class AuthStore:
             self.connection.execute("BEGIN IMMEDIATE")
             if not any(row["name"] == "role_version" for row in self.connection.execute("PRAGMA table_info(users)")):
                 self.connection.execute("ALTER TABLE users ADD COLUMN role_version TEXT NOT NULL DEFAULT ''")
+            if not any(row["name"] == "cv_download" for row in self.connection.execute("PRAGMA table_info(users)")):
+                self.connection.execute("""ALTER TABLE users ADD COLUMN cv_download TEXT NOT NULL
+                    DEFAULT 'inherit' CHECK(cv_download IN ('inherit', 'allow', 'deny'))""")
+            if not any(row["name"] == "board" for row in self.connection.execute("PRAGMA table_info(social_messages)")):
+                self.connection.execute("ALTER TABLE social_messages ADD COLUMN board TEXT NOT NULL DEFAULT 'social'")
+            self.connection.execute("CREATE INDEX IF NOT EXISTS message_board ON social_messages(board, id)")
             # Existing accounts get independent, random labels unrelated to login or role.
             self.connection.execute("""
                 INSERT INTO planets(user_id, public_key)
@@ -258,6 +303,171 @@ class AuthStore:
             result['appearance'] = appearance
         return result
 
+    def _message_author(self, token):
+        return self.connection.execute("""
+            SELECT p.user_id, p.public_key, p.code FROM sessions s
+            JOIN users u ON u.id=s.user_id JOIN planets p ON p.user_id=u.id
+            WHERE s.token=? AND s.expires_at>? AND u.enabled=1
+        """, (token, int(time.time()))).fetchone()
+
+    def _visible_message(self, message_id, board):
+        return self.connection.execute("""
+            SELECT 1 FROM social_messages m JOIN users u ON u.id=m.user_id
+            WHERE m.id=? AND m.board=? AND u.enabled=1
+        """, (message_id, board)).fetchone()
+
+    def _interaction_counts(self, message_id, user_id):
+        row = self.connection.execute("""
+            SELECT count(*) AS likes, count(CASE WHEN l.user_id=? THEN 1 END) AS liked,
+                   (SELECT count(*) FROM social_comments c JOIN users a ON a.id=c.user_id
+                    WHERE c.message_id=? AND a.enabled=1) AS comments
+            FROM social_likes l JOIN users u ON u.id=l.user_id WHERE l.message_id=? AND u.enabled=1
+        """, (user_id, message_id, message_id)).fetchone()
+        return dict(row, liked=bool(row['liked']))
+
+    def social_messages(self, token, before, message_id=None, *, board='social'):
+        with self.lock, self.connection:
+            self.connection.execute("BEGIN")
+            author = self._message_author(token)
+            user_id = author['user_id'] if author else None
+            if message_id is None:
+                source, condition, params = 'social_messages', 'AND m.board=?', (board, before)
+                total = self.connection.execute("""
+                    SELECT count(*) FROM social_messages m JOIN users u ON u.id=m.user_id WHERE u.enabled=1 AND m.board=?
+                """, (board,)).fetchone()[0]
+            else:
+                if not self._visible_message(message_id, board):
+                    return None
+                source, condition, params = 'social_comments', 'AND m.message_id=?', (message_id, before)
+                total = self._interaction_counts(message_id, user_id)['comments']
+            rows = self.connection.execute(f"""
+                SELECT m.id, m.body, m.created_at AS createdAt, p.public_key AS planet, p.code,
+                       CASE WHEN p.show_avatar AND p.avatar IS NULL THEN substr(u.username,1,1) END AS initial,
+                       p.show_avatar AND p.avatar IS NOT NULL AS photo
+                FROM {source} m JOIN users u ON u.id=m.user_id JOIN planets p ON p.user_id=m.user_id
+                WHERE u.enabled=1 {condition} AND m.id < ? ORDER BY m.id DESC LIMIT 21
+            """, params).fetchall()
+            me = dict(planet=author['public_key'], code=author['code']) if author else None
+            entries = [dict(row, photo=bool(row['photo'])) for row in rows[:20]]
+            if message_id is None:
+                for entry in entries:
+                    entry.update(self._interaction_counts(entry['id'], user_id))
+            return dict(me=me, total=total, more=len(rows) > 20, messages=entries)
+
+    def change_message(self, token, planet, *, board='social', body=None, delete_id=None, message_id=None, liked=None):
+        # Check the signed-in planet and change its message in the same transaction.
+        with self.lock, self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            author = self._message_author(token)
+            if not author:
+                return None
+            if author['public_key'] != planet:
+                raise ValueError('登录账号已切换，请刷新后再试。')
+            if message_id is not None:
+                if not self._visible_message(message_id, board):
+                    return False
+                pair = (message_id, author['user_id'])
+                if liked is True:
+                    self.connection.execute("""
+                        INSERT INTO social_likes(message_id,user_id) VALUES(?,?)
+                        ON CONFLICT(message_id,user_id) DO NOTHING
+                    """, pair)
+                elif liked is False:
+                    self.connection.execute("DELETE FROM social_likes WHERE message_id=? AND user_id=?", pair)
+                elif delete_id is not None:
+                    cursor = self.connection.execute(
+                        "DELETE FROM social_comments WHERE message_id=? AND user_id=? AND id=?", (*pair, delete_id))
+                    if not cursor.rowcount:
+                        return False
+                else:
+                    self.connection.execute(
+                        "INSERT INTO social_comments(message_id,user_id,body,created_at) VALUES(?,?,?,?)",
+                        (*pair, body, int(time.time())))
+                return self._interaction_counts(*pair)
+            if delete_id is not None:
+                cursor = self.connection.execute(
+                    "DELETE FROM social_messages WHERE id=? AND user_id=? AND board=?", (delete_id, author['user_id'], board))
+                return cursor.rowcount == 1
+            cursor = self.connection.execute(
+                "INSERT INTO social_messages(user_id,body,created_at,board) VALUES(?,?,?,?)",
+                (author['user_id'], body, int(time.time()), board))
+            return cursor.lastrowid
+
+    def _blog_entry_rows(self, user_id, condition, parameters):
+        rows = self.connection.execute(f"""
+            SELECT c.id, c.body, c.created_at AS createdAt, u.username AS name,
+                   p.public_key AS planet,
+                   CASE WHEN p.show_avatar AND p.avatar IS NULL THEN substr(u.username,1,1) END AS initial,
+                   p.show_avatar AND p.avatar IS NOT NULL AS photo,
+                   EXISTS (SELECT 1 FROM blog_likes l WHERE l.comment_id=c.id AND l.user_id=?) AS liked,
+                   (SELECT count(*) FROM blog_likes l JOIN users a ON a.id=l.user_id
+                    WHERE l.comment_id=c.id AND a.enabled=1) AS likes,
+                   (SELECT count(*) FROM blog_comments r JOIN users a ON a.id=r.user_id
+                    WHERE r.article_id=c.article_id AND r.parent_id=c.id AND a.enabled=1) AS replyCount
+            FROM blog_comments c JOIN users u ON u.id=c.user_id JOIN planets p ON p.user_id=u.id
+            WHERE u.enabled=1 AND {condition}
+            ORDER BY c.id DESC LIMIT 21
+        """, (user_id, *parameters)).fetchall()
+        return [dict(row, liked=bool(row['liked']), photo=bool(row['photo'])) for row in rows]
+
+    def _blog_page(self, article_id, parent_id, before, user_id):
+        rows = self._blog_entry_rows(user_id, 'c.article_id=? AND c.parent_id IS ? AND c.id<?',
+                                     (article_id, parent_id, before))
+        return dict(entries=rows[:20], more=len(rows) > 20)
+
+    def _visible_blog_entry(self, article_id, entry_id):
+        return self.connection.execute("""
+            SELECT c.parent_id
+            FROM blog_comments c JOIN users u ON u.id=c.user_id
+            LEFT JOIN blog_comments p ON p.id=c.parent_id AND p.article_id=c.article_id
+            LEFT JOIN users a ON a.id=p.user_id
+            WHERE c.article_id=? AND c.id=? AND u.enabled=1
+            AND (c.parent_id IS NULL OR a.enabled=1)
+        """, (article_id, entry_id)).fetchone()
+
+    def blog_comments(self, token, article_id, parent_id, before):
+        with self.lock, self.connection:
+            self.connection.execute("BEGIN")
+            author = self._message_author(token)
+            user_id = author['user_id'] if author else None
+            if parent_id is not None:
+                parent = self._visible_blog_entry(article_id, parent_id)
+                if parent is None or parent['parent_id'] is not None:
+                    return None
+            page = self._blog_page(article_id, parent_id, before, user_id)
+            return dict(page, me=author['public_key'] if author else None)
+
+    def change_blog_comment(self, token, planet, article_id, *, body=None, parent_id=None, entry_id=None, liked=None):
+        with self.lock, self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            author = self._message_author(token)
+            if not author:
+                return None
+            if author['public_key'] != planet:
+                raise ValueError('登录账号已切换，请刷新后再试。')
+            user_id = author['user_id']
+            if entry_id is not None:
+                if not self._visible_blog_entry(article_id, entry_id):
+                    return False
+                pair = (entry_id, user_id)
+                if liked:
+                    self.connection.execute("""
+                        INSERT INTO blog_likes(comment_id,user_id) VALUES(?,?)
+                        ON CONFLICT(comment_id,user_id) DO NOTHING
+                    """, pair)
+                else:
+                    self.connection.execute("DELETE FROM blog_likes WHERE comment_id=? AND user_id=?", pair)
+            else:
+                if parent_id is not None:
+                    parent = self._visible_blog_entry(article_id, parent_id)
+                    if parent is None or parent['parent_id'] is not None:
+                        return False
+                cursor = self.connection.execute(
+                    "INSERT INTO blog_comments(article_id,parent_id,user_id,body,created_at) VALUES(?,?,?,?,?)",
+                    (article_id, parent_id, user_id, body, int(time.time())))
+                entry_id = cursor.lastrowid
+            return self._blog_entry_rows(user_id, 'c.article_id=? AND c.id=?', (article_id, entry_id))[0]
+
     def _planet_settings(self, user_id):
         row = self.connection.execute("""
             SELECT public_key, code, avatar, show_avatar, version FROM planets WHERE user_id=?
@@ -326,6 +536,16 @@ class AuthStore:
             owners = self.connection.execute("SELECT asset, user_id FROM upload_owners")
             return [dict(user) for user in users], dict(owners)
 
+    def can_download_cv(self, token):
+        if not token:
+            return False
+        with self.lock:
+            return self.connection.execute("""
+                SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id
+                WHERE s.token=? AND s.expires_at>? AND u.enabled=1
+                AND (u.cv_download='allow' OR (u.cv_download='inherit' AND u.role='editor'))
+            """, (token, int(time.time()))).fetchone() is not None
+
     def managed_accounts(self, token: str | None, change: dict | None = None) -> dict | None:
         """Check the signed-in administrator and read or update a consistent account list."""
         with self.lock, self.connection:
@@ -338,21 +558,25 @@ class AuthStore:
                     raise ValueError("登录账号已切换，请刷新列表。")
                 if change["id"] == actor["id"]:
                     raise ValueError("不能修改自己的权限。")
-                role = change["role"]
-                if role not in ("viewer", "editor"):
-                    raise ValueError("账号角色无效。")
+                permission = 'cvDownload' in change
+                value = change['cvDownload'] if permission else change['role']
+                choices = ('inherit', 'allow', 'deny') if permission else ('viewer', 'editor')
+                if value not in choices:
+                    raise ValueError("权限选项无效。")
+                field = 'cv_download' if permission else 'role'
                 cursor = self.connection.execute(
-                    """UPDATE users SET role = ?, role_version = ?
-                       WHERE id = ? AND role_version = ? AND role != ? AND enabled = 1""",
-                    (role, secrets.token_hex(16), change["id"], change["version"], role),
+                    f"""UPDATE users SET {field} = ?, role_version = ?
+                        WHERE id = ? AND role_version = ? AND {field} != ? AND enabled = 1""",
+                    (value, secrets.token_hex(16), change["id"], change["version"], value),
                 )
                 if cursor.rowcount != 1:
                     raise ValueError("账号或权限已变化，请刷新列表后再操作。")
-                if role == "editor":
+                if not permission and value == "editor":
                     # Existing viewer sessions must not acquire elevated privileges.
                     self.connection.execute("DELETE FROM sessions WHERE user_id = ?", (change["id"],))
             rows = self.connection.execute(
-                """SELECT id, username, role, enabled, created_at AS createdAt, role_version AS version
+                """SELECT id, username, role, enabled, created_at AS createdAt, role_version AS version,
+                          cv_download AS cvDownload
                    FROM users ORDER BY created_at DESC, id DESC"""
             )
             return {"actorId": actor["id"], "accounts": [dict(row, enabled=bool(row["enabled"])) for row in rows]}

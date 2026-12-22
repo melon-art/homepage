@@ -16,7 +16,7 @@
 
   function desktopBlogMenu(surface) {
     const group = surface.querySelector('[data-blog-menu]');
-    const trigger = group?.querySelector('a');
+    const trigger = group?.querySelector('.blog-trigger');
     const section = window.SitePages?.section('hobbies');
     if (!trigger || !section?.menu) return;
     const submenu = document.createElement('div');
@@ -32,12 +32,19 @@
 
     const listeners = new AbortController();
     const { signal } = listeners;
+    let clicked = false;
     function show(open) {
+      if (!open) clicked = false;
       group.classList.toggle('is-open', open);
       trigger.setAttribute('aria-expanded', String(open));
       submenu.hidden = !open;
     }
     show(false);
+    // Hover can open the list just before the first click. Keep it open for selection.
+    trigger.addEventListener('click', () => {
+      clicked = !clicked;
+      show(clicked);
+    }, { signal });
     group.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') show(true); }, { signal });
     group.addEventListener('pointerleave', event => { if (event.pointerType === 'mouse' && !submenu.contains(document.activeElement)) show(false); }, { signal });
     group.addEventListener('focusout', event => { if (!group.contains(event.relatedTarget)) show(false); }, { signal });
@@ -47,7 +54,7 @@
         show(false);
         trigger.focus();
       }
-      if (event.target === trigger && ['ArrowDown', 'ArrowUp', ' '].includes(event.key)) {
+      if (event.target === trigger && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
         event.preventDefault();
         show(true);
         const links = dropdown.querySelectorAll('a');
@@ -153,6 +160,11 @@
         link.href = SitePages.entryURL(link.getAttribute('href'));
       }
     }
+    const access = surface.querySelector('.navigation-access');
+    const language = window.SiteLanguage?.button();
+    if (language) access?.prepend(language);
+    const bell = window.SiteNotice?.button();
+    if (bell) access?.prepend(bell);
     const removeBlogMenu = desktopBlogMenu(surface);
     const compact = mobileNavigation(surface);
     const wordmark = surface.querySelector('.wordmark');
@@ -233,6 +245,8 @@
       mobile.removeEventListener('change', resetNavigation);
       document.removeEventListener('keydown', onKey); surface.removeEventListener('focusin', onFocus);
       compact?.remove();
+      language?.remove();
+      bell?.remove();
       removeBlogMenu?.();
       wordmarkObserver.disconnect();
       document.removeEventListener('site-viewer-change', showViewerName);

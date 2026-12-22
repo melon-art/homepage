@@ -59,6 +59,182 @@ class AuthHTTPTests(unittest.TestCase):
         headers = {'Cookie': cookie} if cookie is not None else {}
         return urllib.request.urlopen(urllib.request.Request(self.base + path, headers=headers))
 
+    def test_cc_admin_edits_and_retains_empty_lists(self):
+        import io
+        import zipfile
+        from server.export_public import export_public
+
+        api = '/api/cc'
+        viewer, _ = self.login('viewer_one', 'viewer-password1')
+        editor, _ = self.login('editor_one', 'editor-password1')
+        for cookie in (None, viewer, editor):
+            with self.get('/api/state', cookie) as response:
+                self.assertEqual(json.load(response)['canEditCC'], cookie == editor)
+        blank = dict(notes=[], photos=[])
+        admin = {'Cookie': editor}
+
+        def rejected(value, expected, code, headers=admin):
+            with self.assertRaises(urllib.error.HTTPError) as failure:
+                self.post(api, dict(expected=expected, value=value), headers)
+            self.assertEqual(failure.exception.code, code)
+
+        def save(value, expected):
+            with self.post(api, dict(expected=expected, value=value), admin) as response:
+                return json.load(response)['cc']
+
+        rejected(blank, 0, 403, {'X-Homepage-Token': self.http.token})
+        rejected(blank, 0, 403, {'Cookie': viewer})
+        self.assertNotIn('cc', self.store.state())
+        from PIL import Image
+        buffer = io.BytesIO()
+        Image.new('RGB', (48, 32), 'gold').save(buffer, format='WEBP')
+        data = buffer.getvalue()
+        upload = dict(name='photo.webp', data='data:image/webp;base64,' + base64.b64encode(data).decode())
+        first = save(dict(notes=[dict(text='第一行\n第二行'), dict(sample=1)],
+                          photos=[dict(sample=0), dict(image=upload, alt='照片')]), 0)
+        photo = first['photos'][1]
+        self.assertEqual(self.store.asset_path(photo['image']['path']).read_bytes(), data)
+        self.assertEqual(first['revision'], 1)
+        rejected(blank, 0, 409)
+        rejected(dict(blank, notes=[dict(text='  ')]), 1, 400)
+        rejected(dict(blank, photos=[dict(keep=0)]), 1, 409)
+        rejected(dict(blank, photos=[dict(image=photo['image'])]), 1, 400)
+        rejected(dict(blank, photos=[dict(image=dict(name='bad.png', data='data:image/png;base64,YQ=='))]), 1, 400)
+        self.assertEqual(self.store.state()['cc'], first)
+        second = save(dict(notes=[dict(text='修改'), first['notes'][0]],
+                           photos=[dict(keep=1, alt='新说明'), dict(sample=0)]), 1)
+        self.assertEqual(second['photos'][0], dict(photo, alt='新说明'))
+        with self.get('/api/state', viewer) as response:
+            self.assertEqual(json.load(response)['cc'], second)
+        snapshot = export_public(self.store.root)
+        with zipfile.ZipFile(io.BytesIO(self.store.export())) as archive:
+            for key in ('image', 'preview'):
+                self.assertIn(photo[key]['path'], archive.namelist())
+                self.assertTrue(snapshot['cc']['photos'][0][key]['path'].startswith('assets/published/'))
+        self.assertEqual(save(blank, 2), dict(blank, revision=3))
+        rejected(dict(blank, notes=[dict(sample=1)]), 3, 400)
+        rejected(first, 2, 409)
+        self.assertEqual(self.store.state()['cc'], dict(blank, revision=3))
+
+    def test_food_messages_are_separate_from_social(self):
+        cookie, _ = self.login('viewer_one', 'viewer-password1')
+        headers = {'Cookie': cookie}
+        food, social = '/api/food-map/comments', '/api/social/messages'
+        def read(route):
+            with self.get(route, cookie) as response:
+                return json.load(response)
+        planet = read(food)['me']['planet']
+        with self.post(food, dict(planet=planet, body='晚饭'), headers):
+            pass
+        entry = read(food)['messages'][0]['id']
+        self.assertEqual(read(social)['total'], 0)
+        for payload in (dict(messageId=entry, liked=True), dict(messageId=entry, body='回复'), dict(deleteId=entry)):
+            with self.assertRaises(urllib.error.HTTPError) as failure:
+                self.post(social, dict(planet=planet, **payload), headers)
+            self.assertEqual(failure.exception.code, 404)
+        with self.assertRaises(urllib.error.HTTPError) as failure:
+            read(social+'?messageId='+str(entry))
+        self.assertEqual(failure.exception.code, 404)
+        with self.post(food, dict(planet=planet, messageId=entry, liked=True), headers):
+            pass
+        self.assertEqual(read(food)['messages'][0]['likes'], 1)
+        with self.post(food, dict(planet=planet, deleteId=entry), headers):
+            pass
+        self.assertEqual(read(food)['total'], 0)
+
+    def test_food_shop_edit_requires_login_and_preserves_photo_and_revision(self):
+        import io
+        import zipfile
+        image = (Path(__file__).resolve().parents[1] / 'public/explore/assets/darongcheng/gulunuannuan-384.webp').read_bytes()
+        value = dict(id='gulunuannuan', name='测试餐厅', cuisine='江南点心', location='大融城三层',
+                     reason='推荐理由', review='一句话评价', dishes=['蒸饺', '小笼包', '汤圆'],
+                     image=dict(name='dish.webp', data='data:image/webp;base64,' + base64.b64encode(image).decode()))
+        api = '/api/food-shops'
+        viewer, _ = self.login('viewer_one', 'viewer-password1')
+        editor, _ = self.login('editor_one', 'editor-password1')
+        for headers in ({'X-Homepage-Token': self.http.token}, {'Cookie': viewer}):
+            with self.assertRaises(urllib.error.HTTPError) as failure:
+                self.post(api, dict(value=value, expected=0), headers)
+            self.assertEqual(failure.exception.code, 403)
+        self.assertNotIn('foodShops', self.store.state())
+        headers = {'Cookie': editor}
+        with self.post(api, dict(value=value, expected=0), headers) as response:
+            first = json.load(response)['foodShops']['gulunuannuan']
+        self.assertEqual(first['revision'], 1)
+        self.assertEqual(self.store.asset_path(first['image']['path']).read_bytes(), image)
+        del value['image']
+        for expected, dishes, status in [(0, value['dishes'], 409), (1, ['a', 'b'], 400),
+                                         (1, ['a'] * 3, 400), (1, list('abcde'), 400)]:
+            with self.assertRaises(urllib.error.HTTPError) as failure:
+                self.post(api, dict(value=dict(value, dishes=dishes), expected=expected), headers)
+            self.assertEqual(failure.exception.code, status)
+        with self.post(api, dict(value=dict(value, dishes=list('abcd')), expected=1), headers):
+            pass
+        with self.get('/api/state', viewer) as response:
+            public = json.load(response)
+        self.assertFalse(public.get('canEditFoodShops'))
+        self.assertEqual(public['foodShops']['gulunuannuan'], dict(first, revision=2, dishes=list('abcd')))
+        with zipfile.ZipFile(io.BytesIO(self.store.export())) as archive:
+            for key in ('image', 'preview'):
+                self.assertIn(first[key]['path'], archive.namelist())
+
+    def test_blog_comments_are_public_and_scoped_to_a_published_article(self):
+        site, drafts = self.store.read()
+        site['blogArticles'] = [dict(id=key, status='published') for key in ('first', 'second')]
+        drafts['blogArticles'] = [dict(id='private', status='draft')]
+        self.store.commit(site, drafts)
+        route = '/api/blog/comments?articleId=first'
+        first, _ = self.login('viewer_one', 'viewer-password1')
+        second, _ = self.login('editor_one', 'editor-password1')
+
+        def read(url=route, cookie=None):
+            with self.get(url, cookie) as response:
+                self.assertEqual(response.headers['Cache-Control'], 'no-store')
+                return json.load(response)
+
+        def write(cookie, payload, url=route, **headers):
+            with self.post(url, payload, {'Cookie': cookie, **headers}) as response:
+                return json.load(response)
+
+        def rejected(code, operation, *args, **kwargs):
+            with self.assertRaises(urllib.error.HTTPError) as error:
+                operation(*args, **kwargs)
+            self.assertEqual(error.exception.code, code)
+
+        first_planet, second_planet = read(cookie=first)['me'], read(cookie=second)['me']
+        post = dict(planet=first_planet, body='<b>plain text</b>')
+        rejected(401, write, '', post)
+        rejected(403, write, first, post, Origin='https://elsewhere.example')
+        rejected(409, write, second, post)
+        rejected(400, write, first, dict(post, body=' '))
+        rejected(400, write, first, dict(post, body='x' * 1001))
+        rejected(404, read, route.replace('first', 'private'))
+        comment = write(first, post)
+        self.assertEqual((comment['name'], comment['body']), ('viewer_one', post['body']))
+        self.assertEqual(read()['entries'], [comment])
+        self.assertIsNone(read()['me'])
+        self.assertEqual(read(route.replace('first', 'second'))['entries'], [])
+        reply = write(second, dict(planet=second_planet, parentId=comment['id'], body='reply'))
+        thread = route + '&parentId=' + str(comment['id'])
+        self.assertEqual(read(thread)['entries'], [reply])
+        self.assertEqual(read()['entries'][0]['replyCount'], 1)
+        rejected(404, write, second, dict(planet=second_planet, parentId=reply['id'], body='nested'))
+        rejected(404, write, second, dict(planet=second_planet, parentId=comment['id'], body='other article'),
+                 route.replace('first', 'second'))
+        like = dict(planet=first_planet, entryId=reply['id'], liked=True)
+        self.assertEqual(write(first, like)['likes'], 1)
+        self.assertEqual(write(first, like)['likes'], 1)
+        self.assertEqual(write(second, dict(like, planet=second_planet))['likes'], 2)
+        self.assertFalse(read(thread)['entries'][0]['liked'])
+        self.assertTrue(read(thread, second)['entries'][0]['liked'])
+        self.assertEqual(write(first, dict(like, liked=False))['likes'], 1)
+        self.assertEqual(read()['entries'][0]['likes'], 0)
+        self.assertEqual(read(thread + '&before=' + str(reply['id']))['entries'], [])
+        site['blogArticles'].pop(0)
+        self.store.commit(site, drafts)
+        rejected(404, read, route)
+        rejected(404, write, first, like)
+
     def test_storage_requires_admin_and_counts_files_once(self):
         route = '/api/auth/storage'
         viewer, _ = self.login('viewer_one', 'viewer-password1')
@@ -105,6 +281,136 @@ class AuthHTTPTests(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError) as unavailable:
                 self.get(route, admin)
             self.assertEqual(unavailable.exception.code, 503)
+
+    def test_public_message_board(self):
+        route = '/api/social/messages'
+        def read(cookie=None, query=''):
+            with self.get(route + query, cookie) as response:
+                self.assertEqual(response.headers['Cache-Control'], 'no-store')
+                return json.load(response)
+        viewer, _ = self.login('viewer_one', 'viewer-password1')
+        editor, _ = self.login('editor_one', 'editor-password1')
+        self.assertEqual(read(), dict(messages=[], more=False, total=0, me=None))
+        author = read(viewer)['me']
+        other = read(editor)['me']
+        body = '你好\n<em>公开留言</em>'
+        data = dict(planet=author['planet'], body=body)
+        for cookie, payload, code in [
+            (None, data, 401), ('homepage_session=expired', data, 401), (editor, data, 409),
+            (viewer, dict(data, body='  '), 400), (viewer, dict(data, body='x'*501), 400),
+            (viewer, dict(data, username='test'), 400)]:
+            with self.assertRaises(urllib.error.HTTPError) as error:
+                self.post(route, payload, {'Cookie': cookie} if cookie else {})
+            self.assertEqual(error.exception.code, code)
+        for extra in [{'Host': 'site.example'}, {'Origin': 'https://other.example'}]:
+            with self.assertRaises(urllib.error.HTTPError):
+                self.post(route, data, {'Cookie': viewer, **extra})
+        with self.post(route, data, {'Cookie': viewer}) as response:
+            self.assertEqual(response.status, 201)
+        public = read()
+        self.assertIsNone(public['me'])
+        self.assertEqual(public['total'], 1)
+        self.assertNotIn('viewer_one', json.dumps(public))
+        entry = public['messages'][0]
+        self.assertEqual(entry['body'], body)
+        self.assertEqual(entry['code'], author['code'])
+        self.assertIsNone(entry['initial'])
+        self.assertFalse(entry['photo'])
+        self.assertEqual(read(editor)['messages'], public['messages'])
+        with self.assertRaises(urllib.error.HTTPError) as denied:
+            self.post(route, dict(planet=other['planet'], deleteId=entry['id']), {'Cookie': editor})
+        self.assertEqual(denied.exception.code, 404)
+        self.assertEqual(read(), public)
+        with self.post(route, dict(planet=author['planet'], deleteId=entry['id']), {'Cookie': viewer}):
+            pass
+        self.assertEqual(read()['total'], 0)
+
+    def test_message_interactions(self):
+        route = '/api/social/messages'
+        viewer, _ = self.login('viewer_one', 'viewer-password1')
+        editor, _ = self.login('editor_one', 'editor-password1')
+
+        def read(cookie=None, query=''):
+            with self.get(route + query, cookie) as response:
+                return json.load(response)
+
+        def write(cookie, **change):
+            with self.post(route, change, {'Cookie': cookie} if cookie else {}) as response:
+                return json.load(response)
+
+        planet = read(viewer)['me']['planet']
+        author = read(editor)['me']['planet']
+        write(editor, planet=author, body='first')
+        write(editor, planet=author, body='second')
+        other, target = read()['messages']
+        key = target['id']
+        thread = '?messageId=' + str(key)
+        payload = dict(planet=planet, messageId=key)
+        for cookie, change, code in [
+                (None, dict(body='hi'), 401), (None, dict(liked=True), 401),
+                (viewer, dict(liked=1), 400), (viewer, dict(body=' '), 400),
+                (viewer, dict(body='星'*501), 400), (editor, dict(liked=True), 409),
+                (viewer, dict(liked=True, body='test'), 400),
+                (viewer, dict(messageId=True, body='test'), 400),
+                (viewer, dict(messageId=100, liked=True), 404)]:
+            with self.assertRaises(urllib.error.HTTPError) as err:
+                write(cookie, **{**payload, **change})
+            self.assertEqual(err.exception.code, code)
+        for _ in range(2):
+            self.assertEqual(write(viewer, **payload, liked=True), dict(likes=1, liked=True, comments=0))
+        self.assertTrue(read(viewer)['messages'][1]['liked'])
+        self.assertFalse(read()['messages'][1]['liked'])
+        self.assertEqual(write(editor, planet=author, messageId=key, liked=True)['likes'], 2)
+        for _ in range(2):
+            self.assertEqual(write(editor, planet=author, messageId=key, liked=False)['likes'], 1)
+        for i in range(21):
+            self.assertEqual(write(viewer, **payload, body=f'<b>{i}</b>')['comments'], i+1)
+        public = read(query=thread)
+        self.assertTrue(public['more'])
+        self.assertNotIn('viewer_one', json.dumps(public))
+        self.assertEqual(public['messages'][0]['body'], '<b>20</b>')
+        self.assertEqual(public['messages'][0]['planet'], planet)
+        self.assertEqual(read()['messages'][0], other)
+        self.assertEqual(read()['messages'][1]['comments'], 21)
+        cursor = public['messages'][-1]['id']
+        last = read(query=thread + '&before=' + str(cursor))
+        self.assertFalse(last['more'])
+        comment = last['messages'][0]['id']
+        for user, actor, parent in [(editor, author, key), (viewer, planet, other['id'])]:
+            with self.assertRaises(urllib.error.HTTPError) as denied:
+                write(user, planet=actor, messageId=parent, deleteId=comment)
+            self.assertEqual(denied.exception.code, 404)
+        self.assertEqual(write(viewer, **payload, deleteId=comment)['comments'], 20)
+        write(editor, planet=author, deleteId=key)
+        with self.assertRaises(urllib.error.HTTPError) as gone:
+            read(query=thread)
+        self.assertEqual(gone.exception.code, 404)
+        for table in ('social_comments', 'social_likes'):
+            self.assertEqual(self.auth.connection.execute(f'SELECT count(*) FROM {table}').fetchone()[0], 0)
+
+    def test_message_history_tracks_public_profile(self):
+        route = '/api/social/messages'
+        cookie, _ = self.login('viewer_one', 'viewer-password1')
+        token = cookie.split('=', 1)[1]
+        key = self.auth.social_planets(token)['mine']
+        for n in range(21):
+            self.auth.change_message(token, key, body=str(n))
+        profile = self.auth.planet_for_token(token)
+        self.auth.update_planet(token, 'abc1234', None, True, profile['version'])
+        with self.get(route) as response:
+            first = json.load(response)
+        self.assertTrue(first['more'])
+        self.assertEqual(len(first['messages']), 20)
+        self.assertEqual(first['messages'][0]['body'], '20')
+        self.assertEqual(first['messages'][0]['initial'], 'v')
+        self.assertEqual(first['messages'][0]['code'], 'ABC1234')
+        with self.get(route + '?before=' + str(first['messages'][-1]['id'])) as response:
+            second = json.load(response)
+        self.assertEqual([m['body'] for m in second['messages']], ['0'])
+        self.assertFalse(second['more'])
+        self.auth.delete_account(token, 'viewer_one', 'viewer-password1')
+        with self.get(route) as response:
+            self.assertEqual(json.load(response)['total'], 0)
 
     def test_social_planets_are_anonymous_and_bound_to_registration(self):
         def read(cookie=None):
@@ -287,6 +593,101 @@ class AuthHTTPTests(unittest.TestCase):
             with self.get('/api/auth/me', cookie) as response:
                 self.assertEqual(json.load(response)['canManageAccounts'], allowed)
 
+    def test_visitor_letter_is_public_and_survives_older_profile_forms(self):
+        def save(**fields):
+            return self.store.mutate('profile', dict(expected=self.store.state()['profileRevision'],
+                                                     value=fields))['profile']
+
+        letter = dict(noticeZh='你好！\n\n欢迎来访。', noticeEn='Welcome. <b>Text</b>')
+        save(**letter, introduction='Original')
+        save(introduction='Updated')
+        with self.get('/data/site.json') as response:
+            profile = json.load(response)['profile']
+        for key, value in letter.items():
+            self.assertEqual(profile[key], value)
+        self.assertEqual(profile['introduction'], 'Updated')
+        profile = save(noticeZh='', noticeEn='')
+        self.assertEqual((profile['noticeZh'], profile['noticeEn']), ('', ''))
+
+    def test_bilingual_profile_keeps_original_english_and_separate_formatting(self):
+        def save(**fields):
+            expected = self.store.state()['profileRevision']
+            return self.store.mutate('profile', dict(expected=expected, value=fields))['profile']
+
+        original = dict(introduction='Original', introductionRuns=[dict(text='Original', bold=True)])
+        old = save(**original)
+        self.assertEqual(old['introductionZh'], '')
+        chinese = dict(introductionZh='简介', introductionZhRuns=[dict(text='简介', color='#866b35')])
+        saved = save(**original, **chinese)
+        for key, value in {**original, **chinese}.items():
+            self.assertEqual(saved[key], value)
+        # An older settings tab may not know about the second language.
+        older = save(**original, name='Test')
+        self.assertEqual(older['introductionZhRuns'], chinese['introductionZhRuns'])
+        self.assertEqual(older['introductionZh'], '简介')
+        stale = save(**original, introductionZh='修改', introductionZhRuns=chinese['introductionZhRuns'])
+        self.assertEqual(stale['introductionZhRuns'], [])
+        self.assertEqual(stale['introductionRuns'], original['introductionRuns'])
+        self.assertEqual(save(**original, introductionZh='')['introductionZh'], '')
+
+    def test_cv_download_permissions_and_preserve_existing_file(self):
+        admin, _ = self.login('editor_one', 'editor-password1')
+        reader, _ = self.login('viewer_one', 'viewer-password1')
+        with self.assertRaises(urllib.error.HTTPError) as missing:
+            self.get('/api/cv', admin)
+        self.assertEqual(missing.exception.code, 404)
+        pdf = b'%PDF-1.7 sample resume'
+        upload = dict(name='resume-test.pdf', data='data:application/pdf;base64,' + base64.b64encode(pdf).decode())
+        self.store.mutate('profile', dict(expected=self.store.state()['profileRevision'], value=dict(cv=upload)))
+        raw = self.store.state()['profile']['cv']['path']
+        for cookie in (None, reader, admin):
+            with self.get('/api/state', cookie) as response:
+                state = json.load(response)
+            self.assertNotIn(raw, str(state))
+            self.assertEqual(state['profile']['cvAccess']['allowed'], cookie == admin)
+            with self.assertRaises(urllib.error.HTTPError) as hidden:
+                self.get('/' + raw, cookie)
+            self.assertEqual(hidden.exception.code, 404)
+        with self.get('/data/site.json') as response:
+            self.assertNotIn(raw.encode(), response.read())
+        with self.get('/api/cv', admin) as response:
+            self.assertEqual(response.read(), pdf)
+            self.assertEqual(response.headers['Cache-Control'], 'no-store')
+        for cookie in (None, reader):
+            with self.assertRaises(urllib.error.HTTPError) as denied:
+                self.get('/api/cv', cookie)
+            self.assertEqual(denied.exception.code, 403)
+        with self.assertRaises(urllib.error.HTTPError) as denied:
+            urllib.request.urlopen(urllib.request.Request(self.base + '/api/export',
+                                                         headers={'X-Homepage-Token': self.http.token}))
+        self.assertEqual(denied.exception.code, 403)
+        self.store.mutate('profile', dict(expected=state['profileRevision'], value=dict(name='Test', cv={'keep': True})))
+        self.assertEqual(self.store.state()['profile']['cv']['path'], raw)
+        with self.get('/api/auth/accounts', admin) as response:
+            data = json.load(response)
+        account = next(row for row in data['accounts'] if row['role'] == 'viewer')
+        change = dict(id=account['id'], actorId=data['actorId'], version=account['version'], cvDownload='allow')
+        route = '/api/auth/permissions'
+        for cookie, extra, code in [(reader, {}, 403), (admin, {'cvDownload': True}, 400),
+                                    (admin, {'id': data['actorId']}, 409), (admin, {'role': 'editor'}, 400)]:
+            with self.assertRaises(urllib.error.HTTPError) as blocked:
+                self.post(route, {**change, **extra}, {'Cookie': cookie})
+            self.assertEqual(blocked.exception.code, code)
+        with self.post(route, change, {'Cookie': admin}) as response:
+            updated = next(row for row in json.load(response)['accounts'] if row['id'] == account['id'])
+        self.assertEqual(updated['role'], 'viewer')
+        self.assertEqual(updated['cvDownload'], 'allow')
+        with self.get('/api/cv', reader) as response:
+            self.assertEqual(response.read(), pdf)
+        with self.assertRaises(urllib.error.HTTPError) as stale:
+            self.post(route, dict(change, cvDownload='deny'), {'Cookie': admin})
+        self.assertEqual(stale.exception.code, 409)
+        with self.post(route, dict(change, version=updated['version'], cvDownload='inherit'), {'Cookie': admin}):
+            pass
+        with self.assertRaises(urllib.error.HTTPError) as revoked:
+            self.get('/api/cv', reader)
+        self.assertEqual(revoked.exception.code, 403)
+
     def test_change_role_and_refresh_access(self):
         viewer, _ = self.login('viewer_one', 'viewer-password1')
         editor, _ = self.login('editor_one', 'editor-password1')
@@ -297,7 +698,8 @@ class AuthHTTPTests(unittest.TestCase):
         self.assertEqual(data['actorId'], self.editor['id'])
         self.assertEqual(len(data['accounts']), 2)
         for row in data['accounts']:
-            self.assertEqual(set(row), {'id', 'username', 'role', 'enabled', 'createdAt', 'version'})
+            self.assertEqual(set(row), {'id', 'username', 'role', 'enabled', 'createdAt', 'version', 'cvDownload'})
+            self.assertEqual(row['cvDownload'], 'inherit')
         target = next(row for row in data['accounts'] if row['role'] == 'viewer')
         change = dict(actorId=data['actorId'], id=target['id'], version=target['version'], role='editor')
         for extra, status in [({'id': data['actorId'], 'role': 'viewer'}, 409), ({'role': 'other'}, 400),

@@ -78,14 +78,15 @@
     return trimRuns(runs);
   }
 
-  function createEditor(form, profile) {
-    const editor = form.querySelector('#profile-introduction');
-    const toolbar = form.querySelector('.about-toolbar');
+  function createEditor(form, profile, key = 'introduction') {
+    const field = form.querySelector('[data-about-field="' + key + '"]');
+    const editor = field.querySelector('.about-editor');
+    const toolbar = field.querySelector('.about-toolbar');
     const boldButton = toolbar.querySelector('[data-about-bold]');
-    const colorInput = toolbar.querySelector('#about-color');
-    const feedback = form.querySelector('#about-feedback');
+    const colorInput = toolbar.querySelector('[type=color]');
+    const feedback = field.querySelector('.editor-feedback');
     let savedRange = null;
-    render(editor, profile.introduction, profile.introductionRuns);
+    render(editor, profile[key], profile[key + 'Runs']);
 
     function message(text, error = false) {
       feedback.textContent = text;
@@ -155,8 +156,8 @@
           editor.focus();
           throw new Error('About exceeds limit');
         }
-        form.elements.namedItem('introduction').value = text;
-        return { introduction: text, introductionRuns: runs };
+        form.elements.namedItem(key).value = text;
+        return { [key]: text, [key + 'Runs']: runs };
       }
     };
   }
@@ -191,6 +192,7 @@
         remaining -= part.length;
       }
       render(target, preview, runs);
+      label = window.SiteLanguage?.t(label) ?? label;
       button.textContent = label;
       ending.replaceChildren(...(expanded ? [button] : [ellipsis, button]));
       button.setAttribute('aria-expanded', String(expanded));

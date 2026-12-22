@@ -9,7 +9,6 @@
 .storage-actions button:disabled{opacity:.55;cursor:wait}
 .storage-panel .storage-feedback{margin-top:10px;color:#866b35}
 body[data-storage-readonly=true] .news-add,body[data-storage-readonly=true] .news-actions,body[data-storage-readonly=true] .updates-add,body[data-storage-readonly=true] .update-record-actions,body[data-storage-readonly=true] .updates-manage,body[data-storage-readonly=true] .up-record-actions{display:none!important}
-body[data-account-viewer=true] :is(#comment-form, .comment-reply,
-  .gallery-upload, #album-create, #album-visibility-help, #gallery-upload-help, #gallery-retry, .gallery-delete, #lightbox-remove, #lightbox-album-label) { display: none !important; }
+body[data-account-viewer=true] :is(.gallery-upload, #album-create, #album-visibility-help, #gallery-upload-help, #gallery-retry, .gallery-delete, #lightbox-remove, #lightbox-album-label) { display: none !important; }
 form[inert]{opacity:.65}
 body:has(.storage-banner) .page-shell.is-wheel{height:calc(100svh - var(--storage-banner-height,43px))}

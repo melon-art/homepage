@@ -10,7 +10,7 @@ from unittest.mock import patch
 import urllib.error
 import zipfile
 
-from server import course_cover
+from server import course_cover, course_files
 from server.export_public import export_public
 from server.server import Store, Problem
 
@@ -115,6 +115,19 @@ class CourseTests(unittest.TestCase):
                 self.assertEqual(archive.read(item[key]['path']), expected)
                 self.assertTrue(snapshot[key]['path'].startswith('assets/published/'))
                 self.assertEqual((self.root / 'public' / snapshot[key]['path']).read_bytes(), expected)
+
+    def test_course_upload_size_boundary(self):
+        self.assertEqual(course_files.MAX_BYTES, 100 * 1024 * 1024)
+        # 100 MB and 100 MB + 1 have the same Base64 length. Exercise both checks cheaply.
+        with patch.object(course_files, 'MAX_BYTES', 100):
+            for size in (101, 103, 100):
+                data = b'%PDF-' + b' ' * (size - 10) + b'%%EOF'
+                upload = dict(name='lecture.pdf', data=base64.b64encode(data).decode())
+                if size > 100:
+                    with self.assertRaisesRegex(ValueError, '100 MB'):
+                        course_files.prepare(upload)
+                else:
+                    self.assertEqual(course_files.prepare(upload)[2], data)
 
     def test_bad_attachment_does_not_change_catalog(self):
         for name in ['x.exe', '../x.pdf', 'x.png', 'x.jpg', 'x.doc', 'x.docx', 'x.ppt', 'x.pptx', 'x.pdf']:

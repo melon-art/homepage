@@ -18,11 +18,11 @@ class PublishedHandler(Handler):
     server_version = 'Homepage'
     account_routes = {
         '/api/auth/' + name for name in
-        ('login', 'register', 'register-planet', 'logout', 'username', 'password', 'planet', 'delete-account', 'role')
+        ('login', 'register', 'register-planet', 'logout', 'username', 'password', 'planet', 'delete-account', 'role', 'permissions')
     }
     content_routes = {
         '/api/' + name for name in ('profile', 'news', 'updates', 'explore', 'blog-appearance',
-                                     'blog-articles', 'blog-gallery', 'course-notes')
+                                     'blog-articles', 'blog-gallery', 'course-notes', 'food-shops', 'cc')
     }
 
     def is_editor(self):
@@ -92,14 +92,15 @@ class PublishedHandler(Handler):
         route = unquote(urlsplit(self.path).path)
         try:
             if route in ('/data/site.json', '/data/site.published.json'):
-                self.json(dict(self.server.store.state(), canEdit=False))
+                self.json(dict(self.without_cv(self.server.store.state()), canEdit=False))
             elif route == '/data/gallery.published.json':
                 self.json(self.server.store.gallery())
             elif route.startswith(('/assets/uploads/', '/assets/published/', '/assets/gallery-published/')):
                 self.public_file(route)
-            elif (route in ('/api/state', '/api/auth/me', '/api/auth/accounts', '/api/auth/storage',
-                            '/api/auth/planet', '/api/social/planets') or route in self.editor_pages
-                  or route.startswith(('/api/draft-assets/', '/api/gallery-assets/', '/api/social/avatar/'))):
+            elif (route in ('/api/state', '/api/cv', '/api/auth/me', '/api/auth/accounts', '/api/auth/storage',
+                            '/api/auth/planet', '/api/social/planets', '/api/social/messages',
+                            '/api/blog/comments', '/api/food-map/comments') or route in self.editor_pages
+                  or route.startswith(('/api/draft-assets/', '/api/gallery-assets/', '/api/social/avatar/', '/api/blog/image/'))):
                 super().do_GET()
             else:
                 self.json({'error': '接口不存在。'}, 404)
@@ -119,7 +120,8 @@ class PublishedHandler(Handler):
                 self.rfile.read(int(length))
             self.json({'error': message}, 403)
 
-        if route not in self.account_routes and route not in self.content_routes:
+        if (route not in self.account_routes and route not in self.content_routes
+                and route not in ('/api/social/messages', '/api/blog/comments', '/api/food-map/comments')):
             reject('线上不支持此操作。')
             return
         host = self.headers.get('Host')

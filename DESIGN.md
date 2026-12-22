@@ -80,6 +80,7 @@ components:
     periods: "84, 123, 168, 216 seconds"
     motion: "Pause only while the mouse is over a planet surface. Start paused with reduced motion."
     glow: "1–3px sky blue rim at 50% opacity with two soft outer shadows scaled to the sphere."
+    messages: "Shared board below the chart, 880px maximum width, 42px planet icons and 34px through 600px. Inline likes and collapsible comments with 30px planet icons."
     avatar: "Optional 64px circular preview. Show the picture or account initial in place of the planet only when enabled."
   food-map:
     backgroundColor: "{colors.food-map-paper}"
@@ -110,8 +111,17 @@ components:
     title: "Choose a Destination"
     width: "min(86vw,112svh,1060px), 92vw through 700px"
     background: "explore/assets/mist.webp"
+    backgroundScope: "Full picker page including the area behind navigation"
     radius: "12px"
     controls: "44px arrows, gold selection, 220ms fade unless reduced motion"
+  explore-cc:
+    label: "PKUCC"
+    viewer: "Dark full-screen backdrop, uncropped image, download and close above, navigation below"
+    entry: "Centered ivory question form with a gold submit button over the existing landscape"
+    signature: "Warm brown at the bottom right of each two-line excerpt, hidden when expanded"
+    heading: "Black, 26–36px, 22px through 350px, within the existing 44px row"
+    layout: "Independent text and photo panes with a dashed divider, stacked on portrait phones"
+    backdrop: "Fixed picker landscape behind navigation"
   explore-backdrop:
     textColor: "{colors.explore-display}"
     typography: "{typography.explore-display}"
@@ -125,6 +135,10 @@ components:
     cover: "3:4 cloth binding, paper edges and subject line art. Chinese titles end and English subtitles start at shared positions (28% title row, 23% at widths up to 145px)."
     editor: "670px dialog with live preview and a 44px minimum control height"
     typography: "{typography.label}"
+  gallery-order:
+    target: "3px gold outline, 2px offset"
+    gesture: "Drag within an album, hold 350ms on touch, or use Alt + Up/Down"
+    overview: "First five in saved order, including the album entry"
   blog-profile:
     directorySidebar: "sticky above 820px, 16px below navigation, independently scrolls when taller than the available viewport"
     layout: "114px background band, 96px circular avatar with soft shadow, adjustable cover crop"

@@ -9,10 +9,14 @@
   <link rel="icon" href="favicon.ico?v=melon-1" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=melon-1">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=melon-1">
-  <script src="assets/js/file-store.js?v=d6479c718386" defer></script>
-  <script src="assets/js/about.js?v=4efae92768a9" defer></script>
-  <script src="assets/js/profile.js?v=1c1bf2b04059" defer></script>
-  <script src="assets/js/site-pages.js?v=8ceed00a940a" defer></script><script src="assets/js/auth.js?v=23e7fd966255" defer></script>
+  <link rel="stylesheet" href="assets/css/language.css?v=32880e939e9e">
+  <script src="assets/js/language.js?v=890955226a2b" defer></script>
+  <link rel="stylesheet" href="assets/css/notice.css?v=e08b2f3439f7">
+  <script src="assets/js/notice.js?v=e1f2b16ed469" defer></script>
+  <script src="assets/js/file-store.js?v=cba4b22fb24e" defer></script>
+  <script src="assets/js/about.js?v=156dec6ce999" defer></script>
+  <script src="assets/js/profile.js?v=f7d4774c4895" defer></script>
+  <script src="assets/js/site-pages.js?v=8ceed00a940a" defer></script><script src="assets/js/auth.js?v=de406532de56" defer></script>
   <link rel="stylesheet" href="assets/css/settings.css?v=45000350cab6">
   <style>
     textarea { min-height: 240px; resize: vertical; }
@@ -105,8 +109,23 @@
           <section class="form-section" aria-labelledby="about-editor-title">
             <h2 id="about-editor-title">About</h2>
             <div class="fields about-field">
-              <div class="field field-wide">
-                <label id="introduction-label" for="profile-introduction">About 内容</label>
+              <div class="field field-wide" data-about-field="introductionZh">
+                <label id="introductionZh-label" for="profile-introductionZh">中文简介</label>
+                <div class="about-editor-shell">
+                  <div class="about-toolbar" role="group" aria-label="About 文字格式">
+                    <button class="format-button" type="button" data-about-bold aria-pressed="false" title="加粗（Ctrl+B / ⌘B）">加粗</button>
+                    <button class="format-button" type="button" data-about-gold>金色</button>
+                    <label class="color-control" for="about-color-zh">文字颜色<input id="about-color-zh" type="color" value="#866b35" aria-label="文字颜色"></label>
+                    <button class="format-button" type="button" data-about-clear>清除格式</button>
+                  </div>
+                  <div id="profile-introductionZh" class="about-editor" lang="zh-CN" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="introductionZh-label" aria-describedby="introductionZh-help about-feedback-zh" data-placeholder="填写中文简介"></div>
+                </div>
+                <input type="hidden" name="introductionZh">
+                <p class="field-help" id="introductionZh-help">选中文字后加粗或更换颜色。支持 Ctrl+B / ⌘B、换行和空行，最多 10000 字符；保存后同步主页。</p>
+                <p class="editor-feedback" id="about-feedback-zh" role="status" aria-live="polite"></p>
+              </div>
+              <div class="field field-wide" data-about-field="introduction">
+                <label id="introduction-label" for="profile-introduction">英文简介</label>
                 <div class="about-editor-shell">
                   <div class="about-toolbar" role="group" aria-label="About 文字格式">
                     <button class="format-button" type="button" data-about-bold aria-pressed="false" title="加粗（Ctrl+B / ⌘B）">加粗</button>
@@ -114,13 +133,28 @@
                     <label class="color-control" for="about-color">文字颜色<input id="about-color" type="color" value="#866b35" aria-label="文字颜色"></label>
                     <button class="format-button" type="button" data-about-clear>清除格式</button>
                   </div>
-                  <div id="profile-introduction" class="about-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="introduction-label" aria-describedby="introduction-help about-feedback" data-placeholder="在这里填写主页 About 的全部内容"></div>
+                  <div id="profile-introduction" class="about-editor" lang="en" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="introduction-label" aria-describedby="introduction-help about-feedback" data-placeholder="填写英文简介"></div>
                 </div>
                 <input type="hidden" name="introduction">
                 <p class="field-help" id="introduction-help">选中文字后加粗或更换颜色。支持 Ctrl+B / ⌘B、换行和空行，最多 10000 字符；保存后同步主页。</p>
                 <p class="editor-feedback" id="about-feedback" role="status" aria-live="polite"></p>
               </div>
             </div>
+          </section>
+          <section class="form-section" id="visitor-letter" aria-labelledby="visitor-letter-title">
+            <h2 id="visitor-letter-title">告示信</h2>
+            <p class="field-help">首次访问时自动展示，之后可点导航栏的铃铛重读。只填一种语言时，两种界面共用这封信。两栏留空即可关闭自动展示。</p>
+            <div class="fields about-field">
+              <div class="field field-wide">
+                <label for="notice-zh">中文告示信</label>
+                <textarea id="notice-zh" lang="zh-CN" name="noticeZh" maxlength="10000" rows="6" placeholder="写给第一次来访的读者…"></textarea>
+              </div>
+              <div class="field field-wide">
+                <label for="notice-en">英文告示信</label>
+                <textarea id="notice-en" lang="en" name="noticeEn" maxlength="10000" rows="6" placeholder="Write a letter to your visitors…"></textarea>
+              </div>
+            </div>
+            <button type="button" class="notice-preview" data-notice-preview>预览告示信</button>
           </section>
           <section class="form-section" aria-labelledby="contacts-title">
             <h2 id="contacts-title">联系方式</h2>
@@ -139,7 +173,7 @@
             <div class="fields"><div class="field field-wide">
               <label for="profile-cv">简历文件</label>
               <input id="profile-cv" name="cvFile" type="file" accept="application/pdf,.pdf" aria-describedby="cv-help cv-error">
-              <p class="field-help" id="cv-help">PDF，不超过 2 MB。保存后启用主页“下载简历”按钮。</p>
+              <p class="field-help" id="cv-help">PDF，不超过 2 MB。仅已获授权的登录账号可下载，可在「账号管理」中设置。</p>
               <div class="asset-state"><p class="asset-name" data-asset-name="cv">尚未选择简历</p><button class="remove-button" data-remove-asset="cv" type="button" hidden>移除简历</button></div>
               <p class="asset-error" id="cv-error" role="status"></p>
             </div></div>

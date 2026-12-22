@@ -13,16 +13,27 @@
       "periods": [84, 123, 168, 216],
       "motion": "Pause only while the mouse is over a planet surface. Start paused with reduced motion.",
       "glow": "1–3px sky blue rim at 50% opacity with two soft outer shadows scaled to the sphere.",
+      "messages": "Shared board below the chart, 880px maximum width, 42px planet icons and 34px through 600px. Inline likes and collapsible comments with 30px planet icons.",
       "avatar": "Optional 64px circular preview. Show the picture or account initial in place of the planet only when enabled."
     },
     "destinationPicker": {
       "title": "Choose a Destination",
       "background": "explore/assets/mist.webp",
+      "backgroundScope": "Full picker page including the area behind navigation",
       "width": "min(86vw,112svh,1060px)",
       "mobileWidth": "92vw through 700px",
       "radius": "12px",
       "arrowTarget": "44px",
       "motion": "220ms fade unless reduced motion"
+    },
+    "exploreCc": {
+      "label": "PKUCC",
+      "viewer": "Dark full-screen backdrop, uncropped image, download and close above, navigation below",
+      "entry": "Centered ivory question form with a gold submit button over the existing landscape",
+      "signature": "Warm brown at the bottom right of each two-line excerpt, hidden when expanded",
+      "heading": "Black, 26–36px, 22px through 350px, within the existing 44px row",
+      "layout": "Independent text and photo panes with a dashed divider, stacked on portrait phones",
+      "backdrop": "Fixed picker landscape behind navigation"
     },
     "courseNotes": {
       "files": "500px upload dialog and 1100px preview, full screen on phones, original download at top right",
@@ -32,6 +43,11 @@
       "cover": "3:4 cloth binding, paper edges and subject line art. Chinese titles end and English subtitles start at shared positions (28% title row, 23% at widths up to 145px).",
       "editor": "670px dialog with live preview and a 44px minimum control height",
       "typography": "{typography.label}"
+    },
+    "galleryOrder": {
+      "target": "3px gold outline, 2px offset",
+      "gesture": "Drag within an album, hold 350ms on touch, or use Alt + Up/Down",
+      "overview": "First five in saved order, including the album entry"
     },
     "blogProfile": {
       "backgroundHeight": "114px",
@@ -290,7 +306,7 @@
         "reduced": "disable extraction, scale and neighbor displacement"
       },
       "navigation": "site-pages.js; relative links; read-only saved englishName",
-      "content": "food-map.html, guaban-read.html, concepts.html are content-pending pages, not real features or Updates targets",
+      "content": "Food map is an Updates target. CC supports admin-managed notes and photos with a sample fallback. CC and Guaban READ remain outside Updates.",
       "specification": "explore/DESIGN.md",
       "verification": "docs/TASKS.md E41",
       "sectionBadge": {

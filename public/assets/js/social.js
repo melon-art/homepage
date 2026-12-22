@@ -188,8 +188,6 @@
       close.textContent = '×';
       close.onclick = () => { choose(null); planet.button.focus({ preventScroll: true }); };
       selection.append(info, close);
-    } else if (planets.length) {
-      selection.textContent = '每颗行星代表一个账号，点选可查看轨道。';
     }
     draw();
   }

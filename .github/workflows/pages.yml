@@ -38,6 +38,19 @@ jobs:
       - name: Prepare published content
         run: |
           test -f public/data/site.published.json
+          # Pages has no account service. Strip legacy CV data in the disposable build checkout.
+          python - <<'PY'
+          import json, re
+          from pathlib import Path
+          path = Path('public/data/site.published.json')
+          site = json.loads(path.read_text(encoding='utf-8-sig'))
+          cv = site['profile'].pop('cv', None)
+          if cv:
+              if not re.fullmatch(r'assets/published/[a-f0-9]{64}\.pdf', cv['path']):
+                  raise ValueError('Unexpected CV path in snapshot')
+              (Path('public') / cv['path']).unlink(missing_ok=True)
+          path.write_text(json.dumps(site, ensure_ascii=False), encoding='utf-8')
+          PY
           cp public/data/site.published.json public/data/site.json
 
       - name: Upload website

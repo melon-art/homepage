@@ -1,4 +1,4 @@
-/* Article reader and browser-local comments. */
+/* Article reader and public comments. */
 (() => {
   'use strict';
   const params = new URLSearchParams(location.search);
@@ -16,130 +16,225 @@
   function showComments(articleId) {
     const section = document.getElementById('article-comments');
     const list = document.getElementById('comment-list');
-    const empty = document.getElementById('comment-empty');
     const form = document.getElementById('comment-form');
-    const feedback = document.getElementById('comment-feedback');
-    const message = form.elements.namedItem('message');
-    const prefix = BlogArticles.demo ? 'academic-homepage.blog-preview.comments.' : 'academic-homepage.blog.comments.';
-    const key = prefix + articleId;
-    const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' });
+    const login = document.getElementById('comment-login');
+    const status = document.getElementById('comment-feedback');
+    const listStatus = document.getElementById('comment-list-status');
+    const more = document.getElementById('comment-more');
+    const controls = document.getElementById('comment-controls').content;
+    const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long', timeStyle: 'short' });
+    const loginURL = 'login.html?' + new URLSearchParams({ next: 'blog-article', article: articleId });
+    let me = null;
 
-    function isMessage(comment) {
-      return comment && typeof comment.name === 'string' &&
-        typeof comment.body === 'string' && typeof comment.date === 'string' &&
-        Number.isFinite(Date.parse(comment.date));
+    section.hidden = false;
+    login.href = loginURL;
+    if (BlogArticles.demo || window.SiteStorage?.mode === 'static') {
+      listStatus.textContent = '当前预览无法连接公开评论。';
+      return;
     }
-    function readComments() {
-      const saved = JSON.parse(localStorage.getItem(key) ?? '[]');
-      if (!Array.isArray(saved)) throw new Error('Invalid comments');
-      return saved.filter(isMessage);
+
+    async function request(query = {}, change) {
+      const params = new URLSearchParams({ articleId, ...query });
+      const options = { cache: 'no-store' };
+      if (change) {
+        options.method = 'POST';
+        options.headers = { 'Content-Type': 'application/json' };
+        options.body = JSON.stringify({ planet: me, ...change });
+      }
+      const response = await fetch('api/blog/comments?' + params, options);
+      const data = await response.json();
+      if (!response.ok) {
+        if (change && response.status === 401) login.hidden = false;
+        throw new Error(data.error || '暂时无法连接评论服务。');
+      }
+      return data;
     }
-    function messageContent(item, comment) {
-      const meta = node('div', '', 'comment-meta');
-      const time = node('time', dateFormat.format(new Date(comment.date)));
-      time.dateTime = comment.date;
-      meta.append(node('strong', comment.name), time);
-      item.append(meta, node('p', comment.body));
+
+    function commentAvatar(comment) {
+      const fallback = node('span', comment.initial || Array.from(comment.name.trim())[0] || '访', 'comment-avatar');
+      fallback.setAttribute('aria-hidden', 'true');
+      if (comment.initial || !/^[a-f0-9]{24}$/.test(comment.planet)) return fallback;
+      const image = node('img', '', 'comment-avatar');
+      image.alt = '';
+      image.loading = 'lazy';
+      const surface = 'assets/social/comment-planet-' + (parseInt(comment.planet.slice(10, 14), 16) % 6) + '.webp';
+      image.src = comment.photo ? 'api/social/avatar/' + comment.planet + '?size=96' : surface;
+      image.addEventListener('error', () => {
+        if (comment.photo && image.getAttribute('src') !== surface) image.src = surface;
+        else image.replaceWith(fallback);
+      });
+      return image;
     }
-    function bindComposer(composer, input, status, save) {
+
+    function bindComposer(composer, input, feedback, save) {
+      const submit = composer.querySelector('[type="submit"]');
       input.addEventListener('input', () => input.setCustomValidity(''));
-      composer.addEventListener('submit', event => {
+      composer.addEventListener('submit', async event => {
         event.preventDefault();
-        if (window.SiteStorage?.isViewer) return;
+        if (submit.disabled) return;
         const body = input.value.trim();
         if (!body) {
           input.setCustomValidity('请填写内容。');
           input.reportValidity();
           return;
         }
+        submit.disabled = input.readOnly = true;
+        feedback.textContent = '';
         try {
-          save({ name: '访客', body, date: new Date().toISOString() });
-        } catch (_) {
-          status.textContent = '保存失败，内容仍保留在输入框中。';
+          await save(body);
+          input.value = '';
+        } catch (error) {
+          feedback.textContent = error.message + ' 输入仍保留。';
+        } finally {
+          submit.disabled = input.readOnly = false;
         }
       });
     }
-    function replyComposer(comment, index, draft) {
-      const details = node('details', '', 'comment-reply');
-      const toggle = node('summary', '回复');
-      const composer = node('form', '', 'reply-form');
-      const input = node('textarea');
-      input.setAttribute('aria-label', '回复第 ' + (index + 1) + ' 条评论');
-      input.placeholder = '写回复…';
-      input.rows = 3;
-      input.maxLength = 1000;
-      input.required = true;
-      const submit = node('button', '提交回复');
-      submit.type = 'submit';
-      const status = node('span', '', 'reply-feedback');
-      status.setAttribute('role', 'status');
-      composer.append(input, submit, status);
-      details.append(toggle, composer);
-      details.open = draft?.open ?? false;
-      input.value = draft?.value ?? '';
-      bindComposer(composer, input, status, reply => {
-        const comments = readComments();
-        const parent = comments[index];
-        if (!parent || parent.date !== comment.date || parent.body !== comment.body ||
-          parent.name !== comment.name) throw new Error('Comment changed');
-        parent.replies = [...(Array.isArray(parent.replies) ? parent.replies : []), reply];
-        localStorage.setItem(key, JSON.stringify(comments));
-        input.value = '';
-        details.open = false;
-        renderComments(comments);
-        list.children[index].querySelector('summary').focus();
-        feedback.textContent = '回复已保存。';
-      });
-      return details;
-    }
-    function renderComments(comments) {
-      // Keep unsent replies when another tab or the top-level form refreshes the list.
-      const drafts = [...list.querySelectorAll('.comment-reply')].map(details => ({
-        open: details.open,
-        value: details.querySelector('textarea').value
-      }));
-      list.replaceChildren(...comments.map((comment, index) => {
-        const item = node('li', '', 'comment-item');
-        messageContent(item, comment);
-        const replies = Array.isArray(comment.replies) ? comment.replies.filter(isMessage) : [];
-        if (replies.length) {
-          const thread = node('ol', '', 'comment-replies');
-          thread.setAttribute('aria-label', '第 ' + (index + 1) + ' 条评论的回复');
-          for (const reply of replies) {
-            const replyItem = node('li', '', 'comment-reply-item');
-            messageContent(replyItem, reply);
-            thread.append(replyItem);
+
+    function loadPages(container, button, feedback, render, parentId) {
+      let before = null;
+      async function load() {
+        if (button.disabled) return;
+        button.disabled = true;
+        try {
+          const query = parentId === undefined ? {} : { parentId };
+          if (before !== null) query.before = before;
+          const page = await request(query);
+          if (parentId === undefined && before === null) {
+            me = page.me;
+            login.hidden = Boolean(me);
+            form.hidden = !me;
           }
-          item.append(thread);
+          for (const entry of page.entries) {
+            if (!container.querySelector('[data-comment-id="' + entry.id + '"]')) container.append(render(entry));
+          }
+          if (page.entries.length) before = page.entries.at(-1).id;
+          container.hidden = !container.children.length;
+          feedback.textContent = container.hidden && parentId === undefined ? '暂无评论' : '';
+          button.hidden = !page.more;
+          return true;
+        } catch (_) {
+          feedback.textContent = '暂时无法读取评论。';
+          button.hidden = false;
+          button.textContent = '重试';
+          return false;
+        } finally {
+          button.disabled = false;
         }
-        item.append(replyComposer(comment, index, drafts[index]));
-        return item;
-      }));
-      list.hidden = !comments.length;
-      empty.hidden = Boolean(comments.length);
-    }
-    function refreshComments() {
-      try {
-        renderComments(readComments());
-        empty.textContent = '暂无评论';
-      } catch (_) {
-        empty.hidden = false;
-        empty.textContent = '暂时无法读取评论。';
       }
+      const label = button.textContent;
+      button.addEventListener('click', async () => {
+        if (await load()) button.textContent = label;
+      });
+      return load;
     }
-    bindComposer(form, message, feedback, comment => {
-      const comments = [...readComments(), comment];
-      localStorage.setItem(key, JSON.stringify(comments));
-      renderComments(comments);
-      message.value = '';
-      feedback.textContent = '评论已保存。';
-      list.lastElementChild.querySelector('summary').focus({ preventScroll: true });
+
+    function replyThread(comment, actions) {
+      const toggle = controls.querySelector('.comment-reply-toggle').cloneNode(true);
+      const thread = node('div', '', 'comment-thread');
+      const replies = node('ol', '', 'comment-replies');
+      const feedback = node('div', '', 'reply-feedback');
+      const pageButton = node('button', '查看更多回复', 'comment-more');
+      pageButton.type = 'button';
+      pageButton.hidden = true;
+      feedback.setAttribute('role', 'status');
+      replies.setAttribute('aria-label', '回复');
+      replies.hidden = true;
+      thread.id = 'comment-thread-' + comment.id;
+      thread.hidden = true;
+      toggle.setAttribute('aria-controls', thread.id);
+      const count = toggle.querySelector('span');
+      count.textContent = '回复 ' + comment.replyCount;
+      actions.append(toggle);
+      if (me) {
+        const composer = node('form', '', 'reply-form');
+        const input = node('textarea');
+        input.setAttribute('aria-label', '写回复');
+        input.placeholder = '写回复…';
+        input.rows = 3;
+        input.maxLength = 1000;
+        input.required = true;
+        const submit = node('button', '提交回复');
+        submit.type = 'submit';
+        const replyStatus = node('span', '', 'reply-feedback');
+        replyStatus.setAttribute('role', 'status');
+        composer.append(input, submit, replyStatus);
+        bindComposer(composer, input, replyStatus, async body => {
+          const reply = await request({}, { body, parentId: comment.id });
+          if (!replies.querySelector('[data-comment-id="' + reply.id + '"]')) replies.prepend(commentEntry(reply, true));
+          replies.hidden = false;
+          comment.replyCount += 1;
+          count.textContent = '回复 ' + comment.replyCount;
+          replyStatus.textContent = '回复已发布。';
+        });
+        thread.append(composer);
+      } else {
+        const link = node('a', '登录后回复', 'comment-login');
+        link.href = loginURL;
+        thread.append(link);
+      }
+      thread.append(feedback, replies, pageButton);
+      const load = loadPages(replies, pageButton, feedback, reply => commentEntry(reply, true), comment.id);
+      let loaded = false;
+      toggle.addEventListener('click', async () => {
+        thread.hidden = !thread.hidden;
+        toggle.setAttribute('aria-expanded', String(!thread.hidden));
+        if (!thread.hidden && !loaded) loaded = await load();
+      });
+      return thread;
+    }
+
+    function commentEntry(comment, reply = false) {
+      const item = node('li', '', reply ? 'comment-reply-item' : 'comment-item');
+      item.dataset.commentId = comment.id;
+      const content = node('div', '', 'comment-content');
+      const meta = node('div', '', 'comment-meta');
+      const date = new Date(comment.createdAt * 1000);
+      const time = node('time', dateFormat.format(date));
+      time.dateTime = date.toISOString();
+      meta.append(node('strong', comment.name), time);
+      const actions = node('div', '', 'comment-entry-actions');
+      const like = controls.querySelector('.comment-like').cloneNode(true);
+      const likeStatus = node('div', '', 'reply-feedback');
+      likeStatus.setAttribute('role', 'status');
+      function showLike({ liked, likes }) {
+        like.setAttribute('aria-pressed', String(liked));
+        like.querySelector('span').textContent = (liked ? '已赞 ' : '点赞 ') + likes;
+      }
+      showLike(comment);
+      like.addEventListener('click', async () => {
+        if (!me) {
+          location.assign(loginURL);
+          return;
+        }
+        like.disabled = true;
+        likeStatus.textContent = '';
+        try {
+          const updated = await request({}, { entryId: comment.id, liked: like.getAttribute('aria-pressed') !== 'true' });
+          showLike(updated);
+        } catch (error) {
+          likeStatus.textContent = error.message;
+        } finally {
+          like.disabled = false;
+        }
+      });
+      actions.append(like);
+      content.append(meta, node('p', comment.body), actions, likeStatus);
+      if (!reply) content.append(replyThread(comment, actions));
+      item.append(commentAvatar(comment), content);
+      return item;
+    }
+
+    const load = loadPages(list, more, listStatus, commentEntry);
+    bindComposer(form, form.elements.namedItem('message'), status, async body => {
+      const comment = await request({}, { body });
+      list.prepend(commentEntry(comment));
+      list.hidden = false;
+      listStatus.textContent = '';
+      status.textContent = '评论已发布。';
+      list.firstElementChild.querySelector('.comment-reply-toggle').focus({ preventScroll: true });
     });
-    window.addEventListener('storage', event => {
-      if (event.key === key || event.key === null) refreshComments();
-    });
-    refreshComments();
-    section.hidden = false;
+    load();
   }
   async function load() {
     document.getElementById('detail-demo-notice').hidden = !BlogArticles.demo;
@@ -161,10 +256,25 @@
       target.replaceChildren(header);
       if (article.cover) {
         const figure = node('figure', '', 'detail-cover');
-        const image = node('img'); image.src = article.cover; image.alt = ''; image.decoding = 'async';
+        const image = node('img');
+        image.alt = '';
+        image.decoding = 'async';
         const fallback = node('figcaption', '封面暂时无法显示'); fallback.hidden = true;
-        image.addEventListener('error', () => { image.hidden = true; fallback.hidden = false; });
-        figure.append(image, fallback); target.append(figure);
+        image.addEventListener('error', () => {
+          if (image.getAttribute('src').startsWith('api/blog/image/')) {
+            image.src = article.cover;
+            return;
+          }
+          image.hidden = true;
+          fallback.hidden = false;
+        });
+        figure.append(image, fallback);
+        target.append(figure);
+        const wide = figure.clientWidth * window.devicePixelRatio > 720;
+        const filename = article.cover.match(/^assets\/(?:uploads|published)\/([a-f0-9]{64}\.(?:png|jpg|webp))$/)?.[1];
+        image.fetchPriority = matchMedia('(width > 820px)').matches ? 'high' : 'auto';
+        image.src = filename && !BlogArticles.demo && window.SiteStorage?.mode !== 'static'
+          ? 'api/blog/image/' + (wide ? 'cover' : 'cover-small') + '/' + filename : article.cover;
       }
       const body = node('div', '', 'detail-body');
       const blocks = BlogArticles.demo ? article.content || [] :

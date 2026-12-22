@@ -8,17 +8,21 @@
   <link rel="icon" href="favicon.ico?v=melon-1" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=melon-1">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=melon-1">
-  <script src="assets/js/file-store.js?v=d6479c718386" defer></script>
-  <script src="assets/js/about.js?v=4efae92768a9" defer></script>
-  <script src="assets/js/profile.js?v=1c1bf2b04059" defer></script>
-  <script src="assets/js/navigation.js?v=511ea9477633" defer></script>
+  <link rel="stylesheet" href="assets/css/language.css?v=32880e939e9e">
+  <script src="assets/js/language.js?v=890955226a2b" defer></script>
+  <link rel="stylesheet" href="assets/css/notice.css?v=e08b2f3439f7">
+  <script src="assets/js/notice.js?v=e1f2b16ed469" defer></script>
+  <script src="assets/js/file-store.js?v=cba4b22fb24e" defer></script>
+  <script src="assets/js/about.js?v=156dec6ce999" defer></script>
+  <script src="assets/js/profile.js?v=f7d4774c4895" defer></script>
   <link rel="stylesheet" href="assets/css/news.css?v=016d5d863111">
-  <link rel="stylesheet" href="assets/css/navigation.css?v=b4b812ce8a99">
+  <link rel="stylesheet" href="assets/css/navigation.css?v=72d59d5e7ebd">
   <script src="assets/js/news.js?v=bfc46c9f3a42" defer></script>
   <link rel="stylesheet" href="assets/css/updates.css?v=7">
   <script src="assets/js/site-pages.js?v=8ceed00a940a" defer></script>
+  <script src="assets/js/navigation.js?v=018c61b3a7f1" defer></script>
   <script src="assets/js/updates-store.js?v=file-1" defer></script>
-  <script src="assets/js/updates-view.js?v=5" defer></script>
+  <script src="assets/js/updates-view.js?v=64a081c3ec02" defer></script>
   <script src="assets/js/updates.js?v=3" defer></script>
   <link rel="stylesheet" href="assets/fonts/maoken-zhuyuan-preview/font.css">
   <style>
@@ -183,10 +187,13 @@
           </div>
           <button class="nav-item" data-section-id="research" type="button" aria-disabled="true" aria-label="研究方向，待更新"><span class="nav-label">研究方向</span></button>
           <button class="nav-item" data-section-id="coursework" type="button" aria-disabled="true" aria-label="课程笔记，待更新"><span class="nav-label">课程笔记</span></button>
-          <button class="nav-item" data-section-id="hobbies" type="button" aria-disabled="true" aria-label="个人博客，待更新"><span class="nav-label">个人博客</span></button>
+          <div class="home-menu" data-blog-menu><button type="button" class="nav-item blog-trigger" aria-expanded="false"><span class="nav-label">个人博客</span></button></div>
           <button class="nav-item" data-section-id="activities" type="button" aria-disabled="true" aria-label="探索广场，待更新"><span class="nav-label">探索广场</span></button>
           <button class="nav-item" data-section-id="social" type="button" aria-disabled="true" aria-label="社交空间，待更新"><span class="nav-label">社交空间</span></button>
-          <a class="settings-link" href="settings.html" data-settings-link><span class="nav-label">设置</span></a>
+          <div class="navigation-access">
+            <div class="guest-links"><a href="login.html">登录</a><span aria-hidden="true">/</span><a href="register.html">注册</a></div>
+            <a class="settings-link" href="settings.html" data-settings-link><span class="nav-label">设置</span></a>
+          </div>
         </nav>
         <p class="navigation-note" role="status" hidden></p>
       </div>
@@ -307,7 +314,7 @@
       homeTrigger.focus();
     });
     document.addEventListener('pointerdown', event => { if (!homeMenu.contains(event.target)) showHomeMenu(false); });
-    document.querySelectorAll('.nav-item').forEach(button => {
+    document.querySelectorAll('.nav-item[aria-disabled="true"]').forEach(button => {
       button.addEventListener('click', () => {
         const note = document.querySelector('.navigation-note');
         note.textContent = button.textContent + '栏目待更新';

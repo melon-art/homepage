@@ -87,6 +87,11 @@ def proxy_config(commit=None):
         expires 30d;
         try_files $uri =404;
     }
+    location = /api/course-notes {
+        # Includes Base64, the optional PDF first page and JSON metadata.
+        client_max_body_size 144m;
+        proxy_read_timeout 120s;
+    """ + proxy + """}
     location ^~ /api/ {
         client_max_body_size 80m;
         proxy_read_timeout 120s;

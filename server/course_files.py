@@ -10,7 +10,9 @@ import tempfile
 import threading
 import zipfile
 
-MAX_BYTES = 50 * 1024 * 1024
+MAX_BYTES = 100 * 1024 * 1024
+# Base64 for the original, an optional first-page preview and JSON metadata.
+REQUEST_MB = 144
 TYPES = {
     '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.pdf': 'application/pdf',
     '.doc': 'application/msword', '.ppt': 'application/vnd.ms-powerpoint',
@@ -80,12 +82,14 @@ def prepare(upload):
     if suffix not in TYPES:
         raise ValueError('仅支持 PDF、PPT、PPTX、JPG、JPEG、PNG、DOC 和 DOCX。')
     if not isinstance(encoded, str) or len(encoded) > (MAX_BYTES + 2) // 3 * 4:
-        raise ValueError('资料文件不能超过 50 MB。')
+        raise ValueError('资料文件不能超过 100 MB。')
     try:
         data = base64.b64decode(encoded, validate=True)
     except ValueError as exc:
         raise ValueError('无法读取文件，请重新选择。') from exc
-    if not 0 < len(data) <= MAX_BYTES or not check_format(data, suffix):
+    if len(data) > MAX_BYTES:
+        raise ValueError('资料文件不能超过 100 MB。')
+    if not data or not check_format(data, suffix):
         raise ValueError('文件为空、格式与扩展名不符或文档受保护。请检查后重试。')
     preview = office_pdf(data, suffix) if suffix in ('.doc', '.docx', '.ppt', '.pptx') else None
     return name, TYPES[suffix], data, preview

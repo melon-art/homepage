@@ -143,6 +143,10 @@
   window.SiteStorage = {
     ready, refresh, assertWritable,
     get online() { return state?.online === true; },
+    get notice() {
+      const { noticeZh, noticeEn } = state?.profile || {};
+      return { noticeZh, noticeEn };
+    },
     get mode() { return mode; }, get isViewer() { return state?.user?.role === 'viewer'; }, get canEdit() { return !!state?.canEdit && !failure; },
     get initialized() { return !!state?.initialized; }, get profileVersion() { return state?.profileRevision; },
     get englishName() { return ((mode === 'pending' ? legacy?.profile : state?.profile)?.englishName || '').trim().slice(0, 80); },
@@ -157,6 +161,18 @@
       return value;
     },
     async saveProfile(value, expected) { await mutate('profile', { value, expected }); return this.profile(); },
+    get cc() { return state?.cc; },
+    get canEditCC() { return mode === 'file' && state?.canEditCC === true; },
+    async saveCC({ notes, photos }, expected) {
+      if (!this.canEditCC) throw new Error('请登录管理员账号后编辑 CC。');
+      const value = { notes, photos: await Promise.all(photos.map(wireEntry)) };
+      return (await mutate('cc', { value, expected })).cc;
+    },
+    get foodShops() { return state?.foodShops || {}; },
+    get canEditFoodShops() { return mode === 'file' && state?.canEditFoodShops === true; },
+    async saveFoodShop(value, expected) {
+      return (await mutate('food-shops', { value, expected })).foodShops[value.id];
+    },
     async saveCourse(value, expected) {
       return (await mutate('course-notes', { value, expected })).courseNotes;
     },
@@ -216,7 +232,7 @@
   }
   function node(tag, content, className) { const value = document.createElement(tag); if (content) value.textContent = content; if (className) value.className = className; return value; }
   ready.then(() => {
-    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'assets/css/storage.css?v=3'; document.head.append(css);
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'assets/css/storage.css?v=ca8925910137'; document.head.append(css);
     const readOnly = !state?.canEdit || !!failure;
     applyAccessState();
     const note = document.querySelector('#storage-note, #news-storage-note, .up-note');
