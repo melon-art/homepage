@@ -1,0 +1,53 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>内容同步</title>
+<h1>内容同步</h1>
+<input id="file" type="file" accept=".json">
+<button id="save" disabled>确认发布选中的新增内容</button>
+<pre id="log"></pre>
+<script>
+const input=document.querySelector('#file'),button=document.querySelector('#save'),log=document.querySelector('#log');
+let data;
+const check=(ok,message)=>{if(!ok)throw Error(message)};
+async function api(name,body){
+  const response=await fetch('/api/'+name,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
+  const result=await response.json();
+  check(response.ok,result.error||name);
+  check(result.online&&result.canEdit&&result.canEditCC,'需要管理员登录');
+  return result;
+}
+function validate(state){
+  const card=state.explore.find(item=>item.id==='concepts');
+  check(!state.cc&&card?.updatedAt===data.cardVersion&&state.profileRevision===data.profileVersion&&!state.profile.noticeZh&&!state.profile.introductionZh&&!state.updates.some(item=>item.id===data.update.id),'内容已变化，停止同步');
+  return card;
+}
+input.onchange=async()=>{
+  button.disabled=true;
+  try{
+    const raw=await input.files[0].arrayBuffer();
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',raw)),value=>value.toString(16).padStart(2,'0')).join('');
+    check(hash==='41927678be15299bb1e488a78fcbbd70d04cc37e81f1b2bb50b712ca0e4b0d62','文件不符');
+    data=JSON.parse(new TextDecoder().decode(raw));
+    validate(await api('state'));
+    log.textContent=`校验通过。中文简介、告示、社交空间动态、CC 标题、${data.cc.notes.length} 封信和 ${data.cc.photos.length} 张照片。`;
+    button.disabled=false;
+  }catch(error){log.textContent=error.message}
+};
+button.onclick=async()=>{
+  button.disabled=true;input.disabled=true;
+  try{
+    let state=await api('state'),card=validate(state);
+    log.textContent='正在提交 CC 图文';
+    state=await api('cc',{value:data.cc,expected:0});
+    check(state.cc.photos.length===18&&state.cc.notes.length===25,'CC 数量异常');
+    log.textContent+='，已保存';
+    state=await api('explore',{value:{...card,name:'CC'},expected:data.cardVersion});
+    log.textContent+='，标题已保存';
+    state=await api('updates',{value:data.update,expected:null});
+    log.textContent+='，动态已保存';
+    state=await api('profile',{value:{...state.profile,...data.profile,cv:{keep:true}},expected:data.profileVersion});
+    log.textContent+=`，简介和告示已保存。完成，版本 ${state.revision}`;
+  }catch(error){log.textContent+=' 失败 '+error.message}
+};
+</script>
