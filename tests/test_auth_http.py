@@ -1,3 +1,4 @@
+import base64
 import json
 from pathlib import Path
 import tempfile
@@ -57,6 +58,215 @@ class AuthHTTPTests(unittest.TestCase):
     def get(self, path, cookie=None):
         headers = {'Cookie': cookie} if cookie is not None else {}
         return urllib.request.urlopen(urllib.request.Request(self.base + path, headers=headers))
+
+    def test_storage_requires_admin_and_counts_files_once(self):
+        route = '/api/auth/storage'
+        viewer, _ = self.login('viewer_one', 'viewer-password1')
+        admin, _ = self.login('editor_one', 'editor-password1')
+        for cookie in (None, viewer):
+            with self.assertRaises(urllib.error.HTTPError) as denied:
+                self.get(route, cookie)
+            self.assertEqual(denied.exception.code, 403)
+        image = b'\xff\xd8\xffexample'
+        photo = dict(name='sample.jpg', data='data:image/jpeg;base64,' + base64.b64encode(image).decode())
+        change = dict(expected=self.store.state()['profileRevision'], value=dict(photo=photo))
+        with self.post('/api/profile', change, {'Cookie': admin}) as response:
+            state = json.load(response)
+        self.assertNotIn('owner', state['profile']['photo'])
+        url = state['profile']['photo']['path']
+        site, drafts = self.store.read()
+        drafts['updates'].append({'image': {'path': url}})
+        draft = self.store.write_asset('draft.jpg', 'image/jpeg', b'abc', '.jpg', 'image', private=True)
+        drafts['blogArticles'].append({'cover': draft})
+        gallery = self.store.write_asset('sample.jpg', 'image/jpeg', image, '.jpg', 'gallery')
+        site['blogGallery'] = {'albums': [], 'photos': [{'image': gallery}]}
+        self.store.commit(site, drafts)
+        unused = self.store.root / 'assets/uploads' / ('a' * 64 + '.bin')
+        with unused.open('wb') as file:
+            file.truncate(5 * 1024**2)
+        with self.get(route, admin) as response:
+            self.assertEqual(response.headers['Cache-Control'], 'no-store')
+            data = json.load(response)
+        self.assertFalse(data['online'])
+        self.assertGreater(data['disk']['total'], 0)
+        self.assertEqual(data['sections']['跨板块共用'], len(image))
+        self.assertEqual(data['sections']['主页资料'], 0)
+        self.assertEqual(data['sections']['未引用附件'], unused.stat().st_size)
+        self.assertEqual(data['large'], data['unused'])
+        self.assertEqual(len(data['large']), 1)
+        self.assertEqual(data['sections']['博客文章'], 3)
+        self.assertEqual(data['sections']['画廊'], len(image))
+        self.assertEqual(data['unassigned'], unused.stat().st_size + 3 + len(image))
+        self.assertEqual([user['bytes'] for user in data['users']], [0, len(image)])
+        self.assertEqual(set(data['users'][0]), {'username', 'id', 'bytes', 'role'})
+        self.assertNotIn(str(self.store.root), str(data))
+        self.assertNotIn(url, str(data))
+        with patch('server.storage_report.shutil.disk_usage', side_effect=OSError):
+            with self.assertRaises(urllib.error.HTTPError) as unavailable:
+                self.get(route, admin)
+            self.assertEqual(unavailable.exception.code, 503)
+
+    def test_social_planets_are_anonymous_and_bound_to_registration(self):
+        def read(cookie=None):
+            with self.get('/api/social/planets', cookie) as response:
+                self.assertEqual(response.headers['Cache-Control'], 'no-store')
+                return json.load(response)
+
+        # Simulate an older database with accounts but no mappings.
+        with self.auth.connection:
+            self.auth.connection.execute('DROP TRIGGER assign_planet')
+            self.auth.connection.execute('DROP TABLE planets')
+        upgraded = AuthStore(self.auth.path)
+        upgraded.close()
+        public = read()
+        self.assertEqual(set(public), {'planets', 'mine'})
+        self.assertIsNone(public['mine'])
+        self.assertEqual(len(set(public['planets'])), 2)
+        for key in public['planets']:
+            self.assertRegex(key, r'^[0-9a-f]{24}$')
+        viewer, _ = self.login('viewer_one', 'viewer-password1')
+        editor, _ = self.login('editor_one', 'editor-password1')
+        self.assertEqual({read(viewer)['mine'], read(editor)['mine']}, set(public['planets']))
+        self.assertEqual(read(viewer)['planets'], public['planets'])
+        self.assertIsNone(read('homepage_session=expired')['mine'])
+        with self.auth.connection:
+            self.auth.connection.execute('UPDATE users SET enabled=0 WHERE id=?', (self.editor['id'],))
+        self.assertEqual(read(editor), dict(planets=[read(viewer)['mine']], mine=None))
+        payload = dict(username='temporary', password='example1')
+        with self.post('/api/auth/register', payload):
+            pass
+        cookie, _ = self.login(**payload)
+        planet = read(cookie)['mine']
+        self.assertIn(planet, read()['planets'])
+        self.auth.rename(cookie.split('=', 1)[1], 'renamed')
+        self.assertEqual(read(cookie)['mine'], planet)
+        with self.post('/api/auth/delete-account', dict(username='renamed', currentPassword='example1'),
+                       {'Cookie': cookie}):
+            pass
+        self.assertNotIn(planet, read()['planets'])
+        with self.post('/api/auth/register', payload):
+            pass
+        self.assertNotIn(planet, read()['planets'])
+
+    def test_planet_registration_choices_and_privacy(self):
+        route = '/api/auth/register-planet'
+        photo = base64.b64encode(b'\x02\xfa\x70' * 128**2).decode()
+        def register(name, **options):
+            with self.post(route, dict(username=name, password='example1', **options)) as response:
+                self.assertEqual(response.status, 201)
+            cookie, _ = self.login(name, 'example1')
+            with self.get('/api/social/planets', cookie) as response:
+                return cookie, json.load(response)['mine']
+
+        _, hidden = register('do-not-expose', avatar=photo)
+        _, initial = register('晨风', showAvatar=True, planetCode='m001')
+        _, fallback = register('Alpha', showAvatar=True)
+        cookie, visible = register('photo-user', avatar=photo, showAvatar=True)
+        with self.get('/api/social/planets') as response:
+            sky = json.load(response)
+        self.assertIsNone(sky['mine'])
+        looks = sky['appearance']
+        self.assertNotIn(hidden, looks)
+        self.assertEqual(looks[initial], dict(code='M001', initial='晨', photo=False))
+        self.assertEqual(looks[fallback]['initial'], 'A')
+        self.assertTrue(looks[visible]['photo'])
+        for name in ('do-not-expose', '晨风', 'photo-user', photo):
+            self.assertNotIn(name, json.dumps(sky, ensure_ascii=False))
+        path = '/api/social/avatar/'
+        for key in (hidden, initial, fallback):
+            with self.assertRaises(urllib.error.HTTPError) as missing:
+                self.get(path + key)
+            self.assertEqual(missing.exception.code, 404)
+        with self.get(path + visible) as response:
+            self.assertEqual(response.headers['Cache-Control'], 'no-store')
+            self.assertEqual(response.headers['Content-Type'], 'image/png')
+            self.assertTrue(response.read().startswith(b'\x89PNG'))
+        with self.post('/api/auth/delete-account', dict(username='photo-user', currentPassword='example1'),
+                       {'Cookie': cookie}):
+            pass
+        with self.assertRaises(urllib.error.HTTPError) as missing:
+            self.get(path + visible)
+        self.assertEqual(missing.exception.code, 404)
+
+    def test_invalid_planet_registration_rolls_back_account(self):
+        data = dict(username='try-again', password='example1')
+        route = '/api/auth/register-planet'
+        before = self.auth.social_planets(None)
+        existing = before['planets'][0][:6]
+        for invalid in [dict(planetCode=existing), dict(planetCode='x!'), dict(planetCode='x'*13),
+                        dict(avatar='not-image'), dict(avatar='!'*65536),
+                        dict(showAvatar='false')]:
+            with self.assertRaises(urllib.error.HTTPError) as bad:
+                self.post(route, {**data, **invalid})
+            self.assertEqual(bad.exception.code, 400)
+            self.assertEqual(before, self.auth.social_planets(None))
+        with self.post(route, dict(data, planetCode='Ab12')):
+            pass
+        with self.assertRaises(urllib.error.HTTPError) as duplicate:
+            self.post(route, dict(data, username='another', planetCode='aB12'))
+        self.assertEqual(duplicate.exception.code, 400)
+        with self.post(route, dict(data, username='another', planetCode='')):
+            pass
+
+    def test_planet_settings_private_edit_and_removal(self):
+        route = '/api/auth/planet'
+        viewer, _ = self.login('viewer_one', 'viewer-password1')
+        editor, _ = self.login('editor_one', 'editor-password1')
+
+        def read(cookie):
+            with self.get(route, cookie) as response:
+                self.assertEqual(response.headers['Cache-Control'], 'no-store')
+                return json.load(response)
+
+        def save(settings, cookie=viewer, **changes):
+            with self.post(route, dict(settings, avatar=None) | changes, {'Cookie': cookie}) as response:
+                return json.load(response)
+
+        with self.assertRaises(urllib.error.HTTPError) as unauthorized:
+            read(None)
+        self.assertEqual(unauthorized.exception.code, 401)
+        initial = read(viewer)
+        other = read(editor)
+        key = self.auth.social_planets(None)['planets'][0]
+        photo = base64.b64encode(b'abc' * 128**2).decode()
+        hidden = save(initial, code='000ab', avatar=photo)
+        self.assertEqual(read(viewer), hidden)
+        self.assertEqual(hidden['code'], '000AB')
+        self.assertTrue(base64.b64decode(hidden['avatar']).startswith(b'\x89PNG'))
+        self.assertIsNone(self.auth.public_avatar(key))
+        for stale, owner, changed in [(initial, viewer, {}), (hidden, editor, {}),
+                                      (hidden, viewer, dict(code=other['code'], avatar='', showAvatar=True)),
+                                      (hidden, viewer, dict(avatar='invalid')), (hidden, viewer, dict(code='!'))]:
+            with self.assertRaises(urllib.error.HTTPError):
+                save(stale, owner, **changed)
+            self.assertEqual(read(viewer), hidden)
+            self.assertEqual(read(editor), other)
+        visible = save(hidden, showAvatar=True)
+        self.assertEqual(self.auth.public_avatar(key), base64.b64decode(hidden['avatar']))
+        private = save(visible, showAvatar=False)
+        self.assertEqual(private['avatar'], hidden['avatar'])
+        self.assertIsNone(self.auth.public_avatar(key))
+        removed = save(private, code='', avatar='', showAvatar=True)
+        self.assertRegex(removed['code'], r'^[0-9A-F]{6}$')
+        self.assertEqual(removed['avatar'], '')
+        self.assertEqual(self.auth.social_planets(None)['appearance'][key]['initial'], 'v')
+        with self.post('/api/auth/username', {'username': '海风'}, {'Cookie': viewer}):
+            pass
+        self.assertEqual(self.auth.social_planets(None)['appearance'][key]['initial'], '海')
+        self.assertEqual(read(viewer)['code'], removed['code'])
+
+    def test_social_planets_append_in_registration_order(self):
+        # Reverse the public keys and tie the timestamps to exercise the id tie-break.
+        with self.auth.connection:
+            self.auth.connection.execute("UPDATE users SET created_at=1")
+            self.auth.connection.execute("UPDATE planets SET public_key=printf('%024x', 20-user_id)")
+        previous = self.auth.social_planets(None)['planets']
+        self.assertEqual(previous, [f'{19:024x}', f'{18:024x}'])
+        for index in range(11):
+            self.auth.create_user(f'planet{index}', 'password1')
+            keys = self.auth.social_planets(None)['planets']
+            self.assertEqual(keys[:-1], previous)
+            previous = keys
 
     def test_manage_accounts_requires_real_local_admin(self):
         viewer, _ = self.login('viewer_one', 'viewer-password1')

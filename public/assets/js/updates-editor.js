@@ -113,7 +113,8 @@
       if (id) {
         saved = entries.find(entry => entry.id === id);
         if (!saved) { unavailable = true; status(message, '找不到这条更新，可能已被删除。请返回管理页查看。', true); return; }
-        date.value = saved.date; section.value = saved.sectionId; body.value = saved.body; alt.value = saved.imageAlt || ''; image = saved.image || null;
+        date.value = saved.date; section.value = SitePages.section(saved.sectionId)?.id || ''; body.value = saved.body; alt.value = saved.imageAlt || ''; image = saved.image || null;
+        if (saved.sectionId && !section.value) status(message, '原所属板块已取消，请重新选择板块。');
         fillPages(saved.pageId); fillAnchors(saved.anchorId);
         document.querySelector('#up-edit-title').textContent = '编辑 Updates'; document.title = '编辑 Updates · 个人学术主页';
       } else fillPages();

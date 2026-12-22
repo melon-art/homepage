@@ -3,7 +3,7 @@
   'use strict';
   // Root and index.html can retain different cached documents on static hosts.
   const publishedHost = ['melatius.love', 'www.melatius.love'].includes(location.hostname) || location.hostname.endsWith('.github.io');
-  const pageVersion = '20261222-1';
+  const pageVersion = '20261222-3';
   function entryURL(path) {
     const url = new URL(path, document.baseURI);
     if (publishedHost && url.origin === location.origin) url.searchParams.set('v', pageVersion);
@@ -15,8 +15,8 @@
     { id: 'coursework', label: '课程笔记', primary: 'coursework' },
     // Keep existing IDs so locally saved Updates drafts retain their sections.
     { id: 'hobbies', label: '个人博客', primary: 'hobbies', menu: ['hobbies', 'blog-gallery'] },
-    { id: 'awards', label: '获奖', primary: 'awards' },
-    { id: 'activities', label: '探索广场', primary: 'activities' }
+    { id: 'activities', label: '探索广场', primary: 'activities' },
+    { id: 'social', label: '社交空间', primary: 'social' }
   ];
   // Add a real page here when its file exists; do not enable placeholder routes.
   const pages = [
@@ -28,7 +28,9 @@
     { id: 'blog-gallery', sectionId: 'hobbies', label: '画廊', href: 'blog-gallery.html', anchors: [], updates: false },
     // Sample notes are available for browsing only.
     { id: 'coursework', sectionId: 'coursework', label: '课程笔记', href: 'course-notes.html', anchors: [] },
-    ...sections.slice(1).filter(section => section.id !== 'hobbies' && section.id !== 'coursework').map(section => ({ id: section.id, sectionId: section.id, label: section.label, href: section.id === 'activities' ? 'explore.html' : '', anchors: [] })),
+    { id: 'research', sectionId: 'research', label: '研究方向', href: '', anchors: [] },
+    { id: 'activities', sectionId: 'activities', label: '探索广场', href: 'explore.html', anchors: [] },
+    { id: 'social', sectionId: 'social', label: '社交空间', href: 'social.html', anchors: [] },
     { id: 'food-map', sectionId: 'activities', label: '美食地图', href: 'food-map.html', anchors: [] }
   ];
   function resolve(pageId, anchorId = '') {

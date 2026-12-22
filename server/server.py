@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import sqlite3
 import tempfile
 import threading
 import time
@@ -21,10 +22,12 @@ import uuid
 import zipfile
 try:
     from .auth import AuthStore
-    from . import course_cover, course_files
+    from . import course_cover, course_files, storage_report
+    from .export_public import gallery_preview
 except ImportError:
     from auth import AuthStore
-    import course_cover, course_files
+    import course_cover, course_files, storage_report
+    from export_public import gallery_preview
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_EXPLORE = json.loads((ROOT / 'public/data/explore-defaults.json').read_text(encoding='utf-8'))
@@ -44,8 +47,8 @@ COURSE_FIGURES.update({
     'neural', 'circuit', 'database', 'binary', 'histogram', 'scatter', 'honeycomb', 'molecule',
 })
 COURSE_COLORS = ('pine', 'clay', 'ocean', 'ochre', 'slate', 'moss', 'wine', 'teal')
-SECTION_PAGES = {'about': 'home', 'news': 'home', 'hobbies': 'hobbies', 'activities': 'activities', 'food-map': 'activities', 'coursework': 'coursework'}
-ANCHORS = {'about': {'', 'about-title', 'news-title', 'updates-title'}, 'news': {''}, 'hobbies': {''}, 'activities': {''}, 'food-map': {''}, 'coursework': {''}}
+SECTION_PAGES = {'about': 'home', 'news': 'home', 'hobbies': 'hobbies', 'activities': 'activities', 'food-map': 'activities', 'coursework': 'coursework', 'social': 'social'}
+ANCHORS = {'about': {'', 'about-title', 'news-title', 'updates-title'}, 'news': {''}, 'hobbies': {''}, 'activities': {''}, 'food-map': {''}, 'coursework': {''}, 'social': {''}}
 
 
 class Problem(Exception):
@@ -181,13 +184,34 @@ class Store:
             raise Problem('附件路径无效。')
         return path
 
+    def gallery_preview_path(self, original):
+        if not original.is_file():
+            raise Problem('画廊照片不存在。', 404)
+        cache = self.root / '.local/gallery-previews'
+        preview = cache / (original.name + '.webp')
+        if preview.is_file():
+            return preview
+        try:
+            _, content = gallery_preview(original.read_bytes())
+            cache.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=cache, delete=False) as stream:
+                temporary = Path(stream.name)
+            try:
+                temporary.write_bytes(content)
+                temporary.replace(preview)
+            finally:
+                temporary.unlink(missing_ok=True)
+        except (OSError, ValueError, RuntimeError, SyntaxError):
+            raise Problem('画廊预览暂不可用。', 404) from None
+        return preview
+
     def asset(self, value, kind, private=False):
         if value is None:
             return None
         if not isinstance(value, dict):
             raise Problem('附件格式无效。')
         name = re.sub(r'[\x00-\x1f/\\<>:"|?*]', '', text(value.get('name'), 200, '附件名')) or 'attachment'
-        limit = {'photo': 1, 'cv': 2, 'image': 5, 'file': 10, 'gallery': 10}[kind] * 1024 * 1024
+        limit = {'photo': 1, 'cv': 2, 'image': 5, 'file': 10, 'gallery': 30}[kind] * 1024 * 1024
         mime = value.get('type', '')
         if isinstance(value.get('data'), str):
             match = re.fullmatch(r'data:([^;,]+);base64,([A-Za-z0-9+/]*={0,2})', value['data'])
@@ -239,6 +263,7 @@ class Store:
                     handle.flush()
                     os.fsync(handle.fileno())
                 os.replace(temporary, path)
+                storage_report.created(url)
             finally:
                 if os.path.exists(temporary):
                     os.unlink(temporary)
@@ -787,8 +812,42 @@ class Handler(SimpleHTTPRequestHandler):
                 admin = bool(user and user['id'] and user['role'] == 'editor' and self.account_management_origin())
                 self.json({'user': user, 'canManageAccounts': admin})
                 return
+            if route == '/api/auth/planet':
+                self.require_same_origin()
+                if not self.account_management_origin():
+                    raise Problem('请在本站登录后查看星体设置。', 403)
+                planet = self.server.auth.planet_for_token(self.session_token())
+                if not planet:
+                    raise Problem('请登录后再修改星球。', 401)
+                self.json(planet)
+                return
             if route == '/api/auth/accounts':
                 self.auth_accounts()
+                return
+            if route == '/api/auth/storage':
+                self.require_same_origin()
+                token = self.session_token()
+                if not token or not self.account_management_origin():
+                    raise Problem('请使用管理员账号登录。', 403)
+                try:
+                    ownership = self.server.auth.storage_accounts(token)
+                    if ownership is None:
+                        raise Problem('请使用管理员账号登录。', 403)
+                    result = storage_report.report(self.server.store, *ownership, online=not self.is_editor())
+                except (sqlite3.Error, OSError, ValueError):
+                    raise Problem('暂时无法统计存储空间，请刷新重试。', 503) from None
+                self.json(result)
+                return
+            if route == '/api/social/planets':
+                self.require_same_origin()
+                token = self.session_token() if self.account_management_origin() else None
+                self.json(self.server.auth.social_planets(token))
+                return
+            if re.fullmatch(r'/api/social/avatar/[a-f0-9]{24}', route):
+                avatar = self.server.auth.public_avatar(route.rsplit('/', 1)[1])
+                if not avatar:
+                    raise Problem('头像不存在。', 404)
+                self.send_bytes(avatar, 'image/png')
                 return
             if route == '/api/state':
                 user = self.current_user()
@@ -812,8 +871,12 @@ class Handler(SimpleHTTPRequestHandler):
             if route.startswith('/api/gallery-assets/'):
                 if not self.can_edit():
                     raise Problem('画廊原图只允许编辑者读取。', 403)
-                path = self.server.store.asset_path(route[1:], gallery=True)
-                self.send_bytes(path.read_bytes(), mimetypes.guess_type(path.name)[0])
+                original = route.replace('/api/gallery-assets/previews/', '/api/gallery-assets/', 1)
+                path = self.server.store.asset_path(original[1:], gallery=True)
+                if original != route:
+                    path = self.server.store.gallery_preview_path(path)
+                mime = 'image/webp' if path.suffix == '.webp' else mimetypes.guess_type(path.name)[0]
+                self.send_bytes(path.read_bytes(), mime)
                 return
             if route == '/data/gallery.published.json':
                 path = self.server.store.root / 'public/data/gallery.published.json'
@@ -892,13 +955,13 @@ class Handler(SimpleHTTPRequestHandler):
             if route == '/api/auth/login':
                 self.auth_login()
                 return
-            if route == '/api/auth/register':
+            if route in ('/api/auth/register', '/api/auth/register-planet'):
                 self.auth_register()
                 return
             if route == '/api/auth/role':
                 self.auth_accounts(update=True)
                 return
-            if route in ('/api/auth/username', '/api/auth/password'):
+            if route in ('/api/auth/username', '/api/auth/password', '/api/auth/planet'):
                 self.auth_update_account(route)
                 return
             if route == '/api/auth/delete-account':
@@ -946,7 +1009,14 @@ class Handler(SimpleHTTPRequestHandler):
                 raise Problem('接口不存在。', 404)
             if session_request and self.current_user() != user:
                 raise Problem('账号或权限已变化，请重新登录。', 403)
-            state = self.server.store.mutate(route.rsplit('/', 1)[-1], payload)
+            with storage_report.track_uploads() as created:
+                state = self.server.store.mutate(route.rsplit('/', 1)[-1], payload)
+            if created and session_request:
+                # Content is already committed. An accounting failure must not invite a duplicate save.
+                try:
+                    self.server.auth.record_uploads(self.session_token(), created)
+                except sqlite3.Error:
+                    self.log_error('Upload attribution unavailable')
             self.json(self.editor_state(state, user))
         except Problem as error:
             self.json({'error': str(error)}, error.status)
@@ -994,6 +1064,16 @@ class Handler(SimpleHTTPRequestHandler):
         if not auth.user_for_token(token):
             raise Problem('请登录后再修改账号。', 401)
         try:
+            if route == '/api/auth/planet':
+                if not self.account_management_origin():
+                    raise Problem('请在本站登录后修改星体设置。', 403)
+                if set(value) != {'code', 'avatar', 'showAvatar', 'version'}:
+                    raise Problem('请求字段无效。')
+                planet = auth.update_planet(token, value['code'], value['avatar'], value['showAvatar'], value['version'])
+                if planet is None:
+                    raise Problem('请登录后再修改星球。', 401)
+                self.json(planet)
+                return
             if route == '/api/auth/username':
                 if set(value) != {'username'}:
                     raise Problem('请求字段无效。')
@@ -1030,7 +1110,10 @@ class Handler(SimpleHTTPRequestHandler):
         self.require_same_origin()
         value = self.read_json()
         try:
-            user = self.server.auth.create_user(value.get('username', ''), value.get('password', ''), 'viewer')
+            user = self.server.auth.create_user(
+                value.get('username', ''), value.get('password', ''), 'viewer',
+                code=value.get('planetCode', ''),
+                avatar=value.get('avatar', ''), show_avatar=value.get('showAvatar', False))
         except ValueError as error:
             raise Problem(str(error)) from error
         self.json({'user': user}, 201)

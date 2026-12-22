@@ -15,6 +15,18 @@
     .account-form .field + .field { margin-top: 16px; }
     .account-form .form-actions { margin-top: 18px; padding-top: 0; border: 0; }
     #account-summary { overflow-wrap: anywhere; }
+    #planet-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+    #planet-form .option { display: flex; gap: 9px; align-items: center; min-height: 44px; margin: 4px 0 0; cursor: pointer; font-weight: 400; }
+    #planet-form input[type=checkbox] { width: 17px; min-height: 17px; height: 17px; margin: 0; accent-color: var(--gold); }
+    #planet-form .option + .field-help { margin-top: 0; }
+    #planet-form .planet-avatar-actions button { min-width: auto; padding: 8px 14px; }
+    #planet-form .form-actions { flex-wrap: wrap; gap: 10px; }
+    #planet-form .form-actions a { color: var(--gold); text-underline-offset: 4px; }
+    #planet-form .form-status:empty { display: none; }
+    #planet-form .form-status { flex-basis: 100%; }
+    .planet-preview-row { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
+    #planet-avatar-preview { width: 64px; height: 64px; border-radius: 50%; flex: none; background: #f8f5ed; }
+    .planet-avatar-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--line); }
     .account-actions a, #account-login { display: inline-flex; align-items: center; min-height: 44px; color: var(--gold); text-underline-offset: 4px; }
     .account-deletion { max-width: 520px; margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -41,8 +53,11 @@
       .account-action { text-align: right; }
     }
   </style>
-  <script src="assets/js/site-pages.js?v=464bf8102682" defer></script><script src="assets/js/auth.js?v=ed85da664f67" defer></script>
+  <script src="assets/js/planet-avatar.js?v=4bdc325c6c3c" defer></script>
+  <script src="assets/js/site-pages.js?v=8ceed00a940a" defer></script><script src="assets/js/auth.js?v=23e7fd966255" defer></script>
   <link rel="stylesheet" href="assets/css/blog-settings-nav.css?v=d6082bcf99df">
+  <link rel="stylesheet" href="assets/css/storage-report.css?v=217ac859f9e1">
+  <script src="assets/js/storage.js?v=896fbc322172" defer></script>
 </head>
 <body>
   <div class="settings-page">
@@ -58,6 +73,33 @@
         <p class="settings-note" id="account-summary" role="status">正在读取账号…</p>
         <a id="account-login" href="login.html" hidden>登录</a>
         <div id="account-controls" hidden>
+          <form class="form-section account-form" id="planet-form" method="post" action="api/auth/planet">
+            <h2>我的星球</h2>
+            <fieldset disabled>
+              <div class="field">
+                <label for="planet-code">星球编号</label>
+                <input id="planet-code" name="code" maxlength="12" pattern="[A-Za-z0-9]{1,12}" required aria-describedby="planet-code-help">
+                <p class="field-help" id="planet-code-help">编号在星图上公开。可用 1–12 位英文字母或数字，字母统一为大写。</p>
+              </div>
+              <label class="option"><input type="checkbox" name="random">保存时随机换一个六位编号</label>
+              <div class="planet-preview-row">
+                <canvas id="planet-avatar-preview" width="128" height="128" role="img" aria-label="头像预览"></canvas>
+                <div class="planet-avatar-actions">
+                  <input type="file" id="planet-avatar-file" accept="image/png,image/jpeg,image/webp" hidden>
+                  <button class="save-button" type="button" id="planet-choose-avatar">选择图片</button>
+                  <button class="save-button" type="button" id="planet-clear-avatar" hidden>移除</button>
+                </div>
+              </div>
+              <p class="field-help">支持 JPG、PNG、WebP，最大 5 MB。未设置头像时使用账号名首字。</p>
+              <label class="option"><input type="checkbox" name="showAvatar" id="planet-show-avatar" aria-describedby="planet-visibility-help">在星体上展示头像</label>
+              <p class="field-help" id="planet-visibility-help"></p>
+              <div class="form-actions">
+                <p class="form-status" role="status">正在读取星体设置…</p>
+                <a href="social.html#mine">查看我的星球</a>
+                <button class="save-button" type="submit">保存星体设置</button>
+              </div>
+            </fieldset>
+          </form>
           <form class="form-section account-form" id="username-form" method="post" action="api/auth/username">
             <h2>修改账号名</h2>
             <div class="field">
@@ -129,6 +171,40 @@
             <div class="account-action"><button type="button" class="save-button"></button></div>
           </li>
         </template>
+      </section>
+      <section class="settings-main" id="storage" aria-labelledby="storage-title" hidden>
+        <div class="storage-heading">
+          <h1 id="storage-title">存储空间管理</h1>
+          <button class="save-button" type="button" id="storage-refresh">刷新</button>
+        </div>
+        <p class="settings-note" id="storage-status" role="status"></p>
+        <div id="storage-report" hidden>
+          <section class="form-section">
+            <div class="storage-heading">
+              <h2 id="storage-disk"></h2>
+              <strong id="storage-free"></strong>
+            </div>
+            <div class="disk-bar" aria-hidden="true"><span></span></div>
+            <p class="settings-note" id="storage-summary"></p>
+            <p role="alert" id="storage-warning" hidden></p>
+          </section>
+          <section class="form-section">
+            <div class="storage-heading"><h2>网站内容</h2><strong id="storage-total"></strong></div>
+            <p class="settings-note">按文件大小统计，包含草稿、私有相册和内容备份。共用附件只计一次，不含程序和系统文件。</p>
+            <ul id="storage-sections"></ul>
+          </section>
+          <section class="form-section">
+            <h2>附件检查</h2>
+            <p class="settings-note">未引用附件可能仍用于恢复历史备份。这里只列出文件，不会删除。</p>
+            <details><summary id="large-summary"></summary><ul id="large-list"></ul></details>
+            <details><summary id="unused-summary"></summary><ul id="unused-list"></ul></details>
+          </section>
+          <section class="form-section">
+            <h2>账号用量与配额</h2>
+            <p class="settings-note">按首次写入文件的账号统计，含星球头像。历史附件和未登录的本机上传归入「未归属」。目前未设个人总配额，单个文件仍受板块限制。</p>
+            <ul id="storage-users"></ul>
+          </section>
+        </div>
       </section>
     </main>
   </div>

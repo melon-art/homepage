@@ -18,7 +18,7 @@ class PublishedHandler(Handler):
     server_version = 'Homepage'
     account_routes = {
         '/api/auth/' + name for name in
-        ('login', 'register', 'logout', 'username', 'password', 'delete-account', 'role')
+        ('login', 'register', 'register-planet', 'logout', 'username', 'password', 'planet', 'delete-account', 'role')
     }
     content_routes = {
         '/api/' + name for name in ('profile', 'news', 'updates', 'explore', 'blog-appearance',
@@ -97,8 +97,9 @@ class PublishedHandler(Handler):
                 self.json(self.server.store.gallery())
             elif route.startswith(('/assets/uploads/', '/assets/published/', '/assets/gallery-published/')):
                 self.public_file(route)
-            elif (route in ('/api/state', '/api/auth/me', '/api/auth/accounts') or route in self.editor_pages
-                  or route.startswith(('/api/draft-assets/', '/api/gallery-assets/'))):
+            elif (route in ('/api/state', '/api/auth/me', '/api/auth/accounts', '/api/auth/storage',
+                            '/api/auth/planet', '/api/social/planets') or route in self.editor_pages
+                  or route.startswith(('/api/draft-assets/', '/api/gallery-assets/', '/api/social/avatar/'))):
                 super().do_GET()
             else:
                 self.json({'error': '接口不存在。'}, 404)

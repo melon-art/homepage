@@ -113,6 +113,8 @@ class OnlineStore(Store):
             if photo['albumId'] in ids:
                 image = photo['image']
                 image['path'] = 'assets/gallery-published/' + image['path'].rsplit('/', 1)[1]
+                if not photo.get('thumbnail'):
+                    photo['thumbnail'] = image['path'].replace('/gallery-published/', '/gallery-published/previews/', 1)
                 photos.append(photo)
         return {'albums': albums, 'photos': photos}
 
@@ -120,6 +122,11 @@ class OnlineStore(Store):
         # Old links still work while the file is in the current public content.
         if url.startswith('assets/gallery-published/'):
             photos = self.gallery()['photos']
+            if url.startswith('assets/gallery-published/previews/'):
+                photo = next((p for p in photos if p['thumbnail'] == url), None)
+                if photo:
+                    original = photo['image']['path'].replace('assets/gallery-published/', 'api/gallery-assets/', 1)
+                    return self.gallery_preview_path(self.asset_path(original, gallery=True))
             if any(url in (p['image']['path'], p.get('thumbnail')) for p in photos):
                 return self.asset_path('api/gallery-assets/' + url.rsplit('/', 1)[1], gallery=True)
         else:

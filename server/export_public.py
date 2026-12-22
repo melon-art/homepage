@@ -169,9 +169,12 @@ def gallery_preview(content):
     except ImportError as error:
         raise RuntimeError('请先安装画廊导出依赖：python -m pip install -r server/requirements-export.txt') from error
 
-    with Image.open(BytesIO(content)) as original:
-        original.draft('RGB', (768, 768))
-        preview = ImageOps.exif_transpose(original)
+    try:
+        with Image.open(BytesIO(content)) as original:
+            original.draft('RGB', (768, 768))
+            preview = ImageOps.exif_transpose(original)
+    except Image.DecompressionBombError as error:
+        raise ValueError('照片像素数超过预览处理上限。') from error
     preview.thumbnail((768, 768), Image.Resampling.LANCZOS)
     has_alpha = 'A' in preview.getbands() or 'transparency' in preview.info
     preview = preview.convert('RGBA' if has_alpha else 'RGB')

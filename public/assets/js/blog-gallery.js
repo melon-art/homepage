@@ -73,7 +73,9 @@
       if (!image?.path?.startsWith(prefix) || !/^[a-f0-9]{64}[.](png|jpg|webp)$/.test(image.path.slice(prefix.length))) continue;
       const photo = [record.id, image.name, record.width, record.height, record.albumId];
       photo.url = image.path;
-      if (!writable && /^assets\/gallery-published\/[a-f0-9]{64}\.webp$/.test(record.thumbnail)) {
+      if (writable) {
+        photo.thumbnail = image.path.replace('api/gallery-assets/', 'api/gallery-assets/previews/');
+      } else if (record.thumbnail !== image.path && /^assets\/gallery-published\/(?:[a-f0-9]{64}\.webp|previews\/[a-f0-9]{64}\.(png|jpg|webp))$/.test(record.thumbnail)) {
         photo.thumbnail = record.thumbnail;
       }
       photo.local = writable;
@@ -115,15 +117,10 @@
     const index = previewIndex++;
     if (index >= 4) image.loading = 'lazy';
     if (index === 0) image.fetchPriority = 'high';
-    let usingThumbnail = Boolean(photo.thumbnail);
     image.addEventListener('load', scheduleGrid);
-    image.addEventListener('error', () => {
-      if (usingThumbnail) {
-        usingThumbnail = false;
-        image.src = photoURL(photo);
-      } else onError(image);
-    });
-    image.src = photo.thumbnail || photoURL(photo);
+    image.addEventListener('error', () => onError(image));
+    if (photo.thumbnail) image.src = photo.thumbnail;
+    else onError(image);
     return image;
   }
   function renderPhoto(photo, collection) {
@@ -136,20 +133,15 @@
     const caption = element('span', 'gallery-caption', photo[1]);
     const image = previewImage(photo, photo[1], image => {
       image.hidden = true; button.classList.add('is-failed');
-      caption.textContent = `${photo[1]} · 图片暂时无法显示，点击重试`;
+      caption.textContent = `${photo[1]} · 预览暂不可用，点击查看大图`;
       scheduleGrid();
     });
     button.append(image, caption);
     button.addEventListener('click', () => {
-      if (button.classList.contains('is-failed')) {
-        image.hidden = false; button.classList.remove('is-failed');
-        caption.textContent = photo[1]; image.src = photoURL(photo);
-      } else {
-        lightboxPhotos = [...collection]; selected = lightboxPhotos.indexOf(photo);
-        returnFocus = button; renderLarge();
-        document.documentElement.classList.add('gallery-viewing');
-        dialog.showModal(); close.focus();
-      }
+      lightboxPhotos = [...collection]; selected = lightboxPhotos.indexOf(photo);
+      returnFocus = button;
+      document.documentElement.classList.add('gallery-viewing');
+      dialog.showModal(); renderLarge(); close.focus();
     });
     return button;
   }
@@ -248,7 +240,7 @@
     if (overview) {
       for (const [albumIndex, item] of visibleAlbums.entries()) {
         const members = albumPhotos(item.id);
-        const previewPhotos = members.slice(0, 8);
+        const previewPhotos = members.slice(0, 5);
         // Each album keeps its nearby sequence; its entry replaces one existing photo.
         const coverIndex = previewPhotos.length ? (albumIndex + 1) % previewPhotos.length : 0;
         const coverPhoto = previewPhotos[coverIndex];
@@ -280,7 +272,9 @@
   }
   function renderLarge() {
     const photo = lightboxPhotos[selected]; activePhoto = photo;
-    largeImage.hidden = false; largeImage.src = photoURL(photo); largeImage.alt = photo[1];
+    largeImage.hidden = false;
+    largeImage.alt = photo[1];
+    largeImage.src = photo.thumbnail || photoURL(photo);
     source.textContent = `${findAlbum(photo[4])?.name || '未分组'}`;
     remove.hidden = !activeAlbum || !photo.local;
     remove.setAttribute('aria-label', `删除照片：${photo[1]}`);
@@ -289,6 +283,21 @@
     lightboxError.hidden = true;
     title.textContent = photo[1]; counter.textContent = `${selected + 1} / ${lightboxPhotos.length}`;
     previous.disabled = selected === 0; next.disabled = selected === lightboxPhotos.length - 1;
+    if (photo.thumbnail) {
+      const original = new Image();
+      original.src = photoURL(photo);
+      original.decode().then(() => {
+        if (dialog.open && activePhoto === photo) {
+          largeImage.hidden = false;
+          largeImage.src = original.src;
+        }
+      }).catch(() => {
+        if (dialog.open && activePhoto === photo) {
+          lightboxError.textContent = '原图暂时无法加载，请关闭后重试。';
+          lightboxError.hidden = false;
+        }
+      });
+    }
   }
   function step(direction) {
     const index = selected + direction;
@@ -298,7 +307,10 @@
   new ResizeObserver(scheduleGrid).observe(grid);
   close.addEventListener('click', () => dialog.close());
   previous.addEventListener('click', () => step(-1)); next.addEventListener('click', () => step(1));
-  largeImage.addEventListener('error', () => { largeImage.hidden = true; title.textContent = '图片暂时无法显示，请关闭后重试'; });
+  largeImage.addEventListener('error', () => {
+    largeImage.hidden = true;
+    if (!activePhoto?.thumbnail) title.textContent = '图片暂时无法显示，请关闭后重试';
+  });
   dialog.addEventListener('close', () => {
     document.documentElement.classList.remove('gallery-viewing');
     (returnFocus?.isConnected ? returnFocus : document.getElementById('gallery-title')).focus({ preventScroll: true });
@@ -314,7 +326,7 @@
       if (localOnly || SiteStorage.online) {
         writable = SiteStorage.canEditGallery && SiteStorage.initialized;
         if (writable) value = await SiteStorage.blogGallery();
-        if (SiteStorage.online) uploadHelp.textContent = '可多选 JPG／PNG／WebP，每张 ≤10 MB。照片保存到服务器。';
+        if (SiteStorage.online) uploadHelp.textContent = '可多选 JPG／PNG／WebP，每张 ≤30 MB。照片保存到服务器。';
       }
       if (!value) {
         const response = await fetch('data/gallery.published.json', { cache: 'no-cache' });
@@ -395,7 +407,7 @@
     finally { setBusy(false); }
   });
   async function preparePhoto(file, albumId, name = file.name) {
-    if (!file.size || file.size > 10 * 1024 * 1024) throw new Error('每张照片须大于0且不超过10 MB');
+    if (!file.size || file.size > 30 * 1024 * 1024) throw new Error('每张照片须大于0且不超过30 MB');
     const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
     const isJpeg = bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
     const isPng = [137,80,78,71,13,10,26,10].every((value, index) => bytes[index] === value);

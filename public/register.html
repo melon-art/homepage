@@ -2,15 +2,52 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>注册账号 · 个人网站</title>
   <link rel="preload" href="assets/fonts/hy-tangmeiren-55w/HYTangMeiRen55W-core.woff2.bin" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/css/typography.css?v=84fce611a0a4">
-<style>body{margin:0;background:#fff;color:#242b34;font:1rem/1.65 var(--font-site)}main{width:min(420px,calc(100% - 36px));margin:12vh auto}.card{padding:32px;border:1px solid #e4e6e8;border-radius:12px;box-shadow:0 12px 36px rgba(36,43,52,.08)}h1{margin:0 0 24px;font-size:2rem}.field{display:grid;gap:7px;margin:16px 0}input{width:100%;box-sizing:border-box;padding:12px 14px;border:1px solid #d8dadd;border-radius:8px;font:inherit}
-.actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:24px}
+<style>body{margin:0;background:#fff;color:#242b34;font:1rem/1.65 var(--font-site)}.card{padding:32px;border:1px solid #e4e6e8;border-radius:12px;box-shadow:0 12px 36px rgba(36,43,52,.08)}h1{margin:0 0 16px;font-size:2rem}.field{display:grid;gap:7px;margin:12px 0;min-width:0}input{width:100%;box-sizing:border-box;padding:9px 12px;min-width:0;border:1px solid #d8dadd;border-radius:8px;font:inherit}
+.actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px}
 .actions :is(button,a){display:inline-block;padding:10px 20px;border:0;border-radius:6px;background:#f8f5ed;color:#866b35;font:inherit;text-decoration:none;cursor:pointer}
-.actions :is(button,a):focus-visible{outline:2px solid #866b35;outline-offset:3px}
-.status{min-height:1.6em;color:#a13c30}.hint{color:#626b75;font-size:.9rem}</style></head>
+.status{color:#a13c30;margin:10px 0 0}.status:empty{display:none}.hint{color:#626b75;font-size:.9rem;margin:5px 0 0}
+main{width:min(480px,calc(100% - 32px));margin:clamp(16px,4vh,48px) auto}
+fieldset{margin:22px 0 0;border:0;border-top:1px solid #e4e6e8;padding:12px 0 0;min-width:0}
+legend{padding:0 12px 0 0;font-size:1.15rem;font-weight:600}
+.option,.avatar-row,.choices{display:flex;align-items:center;gap:8px}
+.option{cursor:pointer;min-height:42px}
+input:is([type=checkbox],[type=radio]){width:17px;height:17px;margin:0;accent-color:#866b35}
+.choices{gap:24px;flex-wrap:wrap}button{font:inherit;cursor:pointer;color:#866b35;background:none;border:0;padding:6px}
+.avatar-row{gap:14px;margin-top:14px}.avatar-row button{min-height:44px}
+#avatar-preview{border-radius:50%;width:64px;height:64px;flex:none}
+.field[hidden]{display:none}.choices + .field{margin-top:0}
+:focus-visible{outline:2px solid #866b35;outline-offset:3px}
+.actions button:disabled{opacity:.6;cursor:wait}
+#status[data-success=true]{color:#40564a}
+@media(max-width:480px){.card{padding:20px}.actions :is(button,a){padding:10px 16px}.avatar-row{gap:8px}.choices{gap:16px}}
+</style></head>
 <body><main><section class="card"><h1>注册账号</h1><form id="register-form" method="post" action="api/auth/register">
   <label class="field">账号名<input name="username" autocomplete="username" required></label>
   <label class="field">密码<input name="password" type="password" autocomplete="new-password" aria-describedby="register-password-help" required minlength="8"></label>
   <p class="hint" id="register-password-help">至少 8 位，需包含字母和数字。</p>
+  <fieldset>
+    <legend>星球编号</legend>
+    <div class="choices">
+      <label class="option"><input type="radio" name="numberMode" value="random" checked>随机分配</label>
+      <label class="option"><input type="radio" name="numberMode" value="custom">自定义</label>
+    </div>
+    <label class="field" id="code-field" hidden>自定义编号
+      <input name="planetCode" maxlength="12" pattern="[A-Za-z0-9]{1,12}" placeholder="1–12 位英文字母或数字" aria-describedby="code-help" disabled required>
+    </label>
+    <p class="hint" id="code-help">编号在星图上公开，默认随机分配六位。</p>
+  </fieldset>
+  <fieldset>
+    <legend>头像</legend>
+    <div class="avatar-row">
+      <canvas id="avatar-preview" width="128" height="128" role="img" aria-label="头像预览"></canvas>
+      <input type="file" id="avatar-file" accept="image/png,image/jpeg,image/webp" hidden>
+      <button type="button" id="choose-avatar">选择图片</button>
+      <button type="button" id="clear-avatar" hidden>移除</button>
+    </div>
+    <p class="hint">JPG、PNG 或 WebP，最大 5 MB。默认使用账号名首字。</p>
+    <label class="option"><input type="checkbox" name="showAvatar" aria-describedby="visibility-help">在星体上展示头像</label>
+    <p class="hint" id="visibility-help">关闭时，访客只看到行星和编号。</p>
+  </fieldset>
   <div class="actions"><button type="submit">注册</button><a id="register-back" href="login.html">返回登录</a></div>
   <p class="status" id="status" role="status"></p>
-</form><p class="hint">编辑权限由站长分配。</p></section></main><script src="assets/js/register.js?v=12551b5a867b" defer></script></body></html>
+</form><p class="hint">编辑权限由站长分配。</p></section></main><script src="assets/js/planet-avatar.js?v=4bdc325c6c3c" defer></script><script src="assets/js/register.js?v=790eaa512061" defer></script></body></html>

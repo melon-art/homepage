@@ -66,6 +66,21 @@ spacing:
   column-gap: "54px"
   navigation-underline: "72px"
 components:
+  storage-report:
+    layout: "Settings column, 820px maximum, 44px list rows, inline refresh"
+    usageBar: "10px, gold on line, error when space is low"
+  social-orbits:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.gold}"
+    track: "oklch(75% .04 82)"
+    brass: "oklch(67% .082 79)"
+    targetSize: "44px"
+    allocation: "First 4 innermost, then cycle through orbits 2–4. Fixed starting angles."
+    diameters: "19%, 23%, 27%, 31% from inner to outer"
+    periods: "84, 123, 168, 216 seconds"
+    motion: "Pause only while the mouse is over a planet surface. Start paused with reduced motion."
+    glow: "1–3px sky blue rim at 50% opacity with two soft outer shadows scaled to the sphere."
+    avatar: "Optional 64px circular preview. Show the picture or account initial in place of the planet only when enabled."
   food-map:
     backgroundColor: "{colors.food-map-paper}"
     textColor: "{colors.food-map-label}"

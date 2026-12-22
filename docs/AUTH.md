@@ -67,9 +67,19 @@ sudo python3 /var/www/melatius/server/manage_accounts.py --production create --u
 
 在正式站登录后，从「设置 → 账号管理」进入。公网管理员从「设置」修改基本资料、探索卡牌和博客，在首页维护 News 和 Updates，在课程笔记及画廊管理相应资料。
 
+## 社交空间
+
+本机与正式站各自在账号库中维护 `planets` 映射。新旧账号都有独立随机标识，改名、改密、调整编号或更换头像均保留标识和轨道。禁用时不展示，注销时级联删除。同名重建获得新标识。
+
+注册默认随机分配六位公开编号，支持 1–12 位英文字母或数字，字母转大写后查重，保留前导零。注册页可选 JPG、PNG 或 WebP 图片，最大 5 MB。浏览器居中裁切并传递 128×128 像素，服务端保存 PNG 缩略图。默认关闭展示。开启后访客可见头像，无图片时公开账号名首字，改名后同步。单字账号请留意首字即完整账号名。
+
+登录后可在「账号设置 → 我的星球」修改或随机更换编号、更换或移除图片、切换展示。本人通过 `GET /api/auth/planet` 读取私有设置，`POST /api/auth/planet` 校验会话和版本后一起保存。关闭展示保留图片，移除才清空。编号冲突时保留原设置。旧客户端可继续使用普通注册接口，自定义选项走 `POST /api/auth/register-planet`。
+
+`GET /api/social/planets` 返回启用账号的随机标识列表、当前会话的 `mine` 和可选的 `appearance`，按注册时间排序，同秒按内部编号排序。匿名访客和本机默认编辑身份的 `mine` 为 null。公开数据包含编号及主动展示的图片标记或账号名首字，不提供账号名字段、角色、注册时间或内部用户 ID。图片仅在启用账号勾选展示时可通过 `/api/social/avatar/<标识>` 读取。相关响应使用 no-store。管理员账号列表仍需原权限。登录回跳仅使用固定的 `next=social`，静态快照不包含账号映射。
+
 ## 生产部署要求
 
-正式站 Nginx 在 HTTPS 下将 `/api/state`、`/api/auth/`、`/settings.html` 和内容管理页转发给独立的 Python 服务。普通公开页面和资源可以由 Nginx 直接提供。生产反代需覆盖等价路径，确保受保护页面统一经过 Python 的角色检查。生产服务必须使用独立进程管理器启动。
+正式站 Nginx 在 HTTPS 下将 `/api/state`、`/api/social/planets`、`/api/social/avatar/`、`/api/auth/`、`/settings.html` 和内容管理页转发给独立的 Python 服务。普通公开页面和资源可以由 Nginx 直接提供。生产反代需覆盖等价路径，确保受保护页面统一经过 Python 的角色检查。生产服务必须使用独立进程管理器启动。
 
 `server/production.py` 仅监听服务器回环地址的 18765 端口。公网服务使用独立的 SQLite 库，路径为 `/var/lib/melatius-accounts/accounts.sqlite3`，不会复制本机账号或会话。登录后可管理自己的账号。网站内容由独立的 `content/` 目录保存。首次安装仅导入已公开的快照和附件。后续代码部署不覆盖内容，详见 [STORAGE.md](STORAGE.md)。
 

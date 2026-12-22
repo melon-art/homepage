@@ -1,0 +1,148 @@
+.sky {
+  --margin: max(5vw, (100vw - 1440px)/2);
+  --brass: oklch(67% .082 79);
+  --track: oklch(75% .04 82);
+  --duration: 180ms;
+  position: relative;
+  isolation: isolate;
+  min-height: 540px;
+  height: calc(100svh - var(--site-navigation-height, 69px));
+  overflow: hidden;
+  background: radial-gradient(ellipse at center, #fffaf0, var(--paper) 73%);
+}
+.sky-heading, .sky-count, .sky-tools {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+.sky-heading, .sky-count { top: clamp(24px, 5vh, 60px); }
+.sky-heading { left: var(--margin); }
+.sky-heading h1 {
+  font-size: clamp(32px, 3.3vw, 54px);
+  line-height: 1.25;
+  letter-spacing: .1em;
+  margin: 0 0 6px;
+}
+.sky-heading div { font-size: 13px; color: var(--gold); letter-spacing: .26em; }
+.sky-heading span { margin-inline-end: 4px; }
+.sky-count { right: var(--margin); color: var(--gold); font-size: 17px; line-height: 44px; }
+.sky-count strong { font-weight: 400; font-size: 28px; margin-right: 4px; }
+.atlas, .atlas canvas, .sun, .planet { position: absolute; }
+.atlas { inset: 0; }
+.atlas canvas { width: 100%; height: 100%; }
+.sun, .planet { top: 50%; left: 50%; translate: -50% -50%; }
+.sun { width: var(--sun); pointer-events: none; }
+.sky button, .sky-actions a {
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  color: var(--gold);
+  min-width: 44px;
+  min-height: 44px;
+  line-height: 1.5;
+  font-size: var(--type-label);
+}
+.planet {
+  width: var(--size);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  touch-action: manipulation;
+}
+.planet img, .planet .initial {
+  position: absolute;
+  width: var(--size);
+  max-width: none;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+  user-select: none;
+}
+.planet .sphere {
+  pointer-events: auto;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 clamp(1px, var(--size) * .026, 3px) rgb(140 214 247 / .5),
+    0 0 calc(var(--size) * .18) calc(var(--size) * .025) rgb(92 202 250 / .3),
+    0 0 calc(var(--size) * .46) calc(var(--size) * .07) rgb(89 202 250 / .26);
+}
+.planet .initial {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  background: var(--gold-soft);
+  color: var(--gold);
+  font: 400 calc(var(--size) * .5)/1 var(--font-site);
+}
+.planet .rings { width: calc(var(--size) * 2.06); }
+.planet .front { clip-path: polygon(0 67%, 100% 33%, 100% 100%, 0 100%); }
+.planet::before {
+  pointer-events: none;
+  content: "";
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
+  border: 1px dashed var(--gold);
+  opacity: 0;
+  transition: opacity var(--duration);
+}
+.planet:is(:hover, :focus-visible, [aria-pressed=true])::before { opacity: 1; }
+.planet:is(:focus-visible, [aria-pressed=true]) { z-index: 1; }
+.planet span {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  top: calc(100% + 14px);
+  color: var(--body-ink);
+  background: rgb(255 255 255 / .86);
+  letter-spacing: .08em;
+  white-space: nowrap;
+  pointer-events: none;
+  font-size: var(--type-meta);
+  padding: 0 5px;
+}
+.planet[aria-pressed=true] span, .planet.mine span { color: var(--gold); font-weight: 600; }
+.planet.label-above span { top: auto; bottom: calc(100% + 12px); }
+.planet.crowded:not(:focus-visible, :hover, [aria-pressed=true], .mine) span { display: none; }
+.sky-tools {
+  inset: auto var(--margin) clamp(24px, 5vh, 60px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--muted);
+  font-size: var(--type-label);
+}
+.sky-tools button, .sky-tools a { pointer-events: auto; }
+.sky-actions, .sky-actions > :not([hidden]), #selection {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sky-actions { gap: 4px; }
+.sky-actions svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.sky-actions a { text-decoration: none; }
+.sky-actions > :not([hidden]) { padding-inline: 16px; border-radius: var(--radius-control); }
+.sky-actions :is(#join, #find, #retry, :hover, :focus-visible) { background: var(--gold-soft); }
+.sky-tools :is(button,a):hover { color: var(--ink); }
+.sky-tools :is(button,a):active { background: #eee6d5; }
+#selection { min-height: 44px; }
+#selection strong { font-weight: 600; color: var(--ink); }
+#selection button { font-size: 24px; }
+@media (max-width: 720px) {
+  .sky { --margin: 6vw; min-height: 540px; }
+  .sky-heading, .sky-count { top: 24px; }
+  .sky-count { font-size: 14px; }
+  .sky-count strong { font-size: 22px; }
+  .sky-heading h1 { font-size: 29px; }
+  .sky-heading div { font-size: 11px; }
+  .sky-tools { bottom: 16px; flex-direction: column; gap: 6px; }
+  #selection { font-size: 14px; gap: 4px; }
+  .sky-actions > :not([hidden]) { padding-inline: 12px; }
+  .planet span { font-size: 13px; top: calc(100% + 8px); }
+  #planets:has(.planet:nth-child(5)) .planet:not(:focus-visible, :hover, [aria-pressed=true], .mine) span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sky { --duration: 0s; }
+}

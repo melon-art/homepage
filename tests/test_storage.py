@@ -115,6 +115,16 @@ class StorageTests(unittest.TestCase):
             self.store.mutate('updates', dict(value=draft, expected=draft['updatedAt']))
         self.assertEqual(self.store.state(True)['updates'], [])
 
+    def test_social_update_target(self):
+        self.initialize()
+        value = dict(id='social-update', date='2026-12-22', body='Social', status='published',
+                     sectionId='social', pageId='social', anchorId='')
+        for invalid in (dict(sectionId='home'), dict(anchorId='mine')):
+            with self.assertRaises(Problem):
+                self.store.mutate('updates', dict(value={**value, **invalid}, expected=None))
+        state = self.store.mutate('updates', dict(value=value, expected=None))
+        self.assertEqual(state['updates'][0]['pageId'], 'social')
+
     def test_food_map_update_target_publishes_and_preserves_validation(self):
         self.initialize()
         value = dict(id='food-update', date='2026-11-06', body='Map update',
@@ -205,6 +215,18 @@ class StorageTests(unittest.TestCase):
         self.store = Store(self.root)
         self.assertEqual(self.store.state()['profile']['name'], 'recovered')
         self.assertFalse(self.store.journal.exists())
+
+    def test_gallery_photo_size_boundary(self):
+        limit = 30 * 1024 * 1024
+        png = base64.b64decode(PNG.split(',')[1])
+        def attachment(size):
+            data = base64.b64encode(png.ljust(size, b'\0')).decode('ascii')
+            return dict(name='photo.png', data='data:image/png;base64,' + data)
+
+        image = self.store.asset(attachment(limit), 'gallery')
+        self.assertEqual(self.store.asset_path(image['path'], gallery=True).stat().st_size, limit)
+        with self.assertRaisesRegex(Problem, '超限'):
+            self.store.asset(attachment(limit + 1), 'gallery')
 
     def test_gallery_import_privacy_revision_and_export(self):
         self.initialize()

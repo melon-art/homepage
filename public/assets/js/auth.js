@@ -54,6 +54,7 @@
     const session = document.getElementById('login-session');
     const params = new URLSearchParams(location.search);
     const switching = params.has('switch');
+    if (params.get('next') === 'social') document.getElementById('register-link').href = entryURL('register.html?next=social');
     if (switching) {
       document.querySelector('h1').textContent = '切换账号';
       document.getElementById('register-link').href = 'register.html?switch=1';
@@ -70,13 +71,14 @@
     bindForm(login, status, async data => {
       const { user } = await request('login', data);
       if (params.get('next') === 'course-notes') location.replace(entryURL('course-notes.html'));
+      else if (params.get('next') === 'social') location.replace(entryURL('social.html#mine'));
       else location.replace(entryURL(user.role === 'editor' ? 'settings.html' : 'index.html'));
     });
   }
 
   function settingsNavigation(nav, { showEditor, canManageAccounts = false }) {
     const current = nav.dataset.settingsNav;
-    const managing = current === 'account' && canManageAccounts && wantsManagement;
+    const managing = current === 'account' && canManageAccounts && managementView;
     nav.innerHTML = `
       <a href="settings.html" data-item="basic">基本信息</a>
       <a href="explore-manage.html" data-item="explore">探索广场</a>
@@ -88,13 +90,15 @@
         </div>
       </details>
       <a href="account-settings.html" data-item="account" id="personal-link">账号设置</a>
-      <a href="account-settings.html?manage=1" data-item="manage" id="management-link" hidden>账号管理</a>`;
+      <a href="account-settings.html?manage=1" data-item="manage" id="management-link" hidden>账号管理</a>
+      <a href="account-settings.html?manage=storage" data-item="storage" id="storage-link" hidden>存储空间管理</a>`;
     const personal = nav.querySelector('#personal-link');
     if (!showEditor) {
       personal.textContent = '账号';
       nav.replaceChildren(personal);
     } else {
       nav.querySelector('#management-link').hidden = !canManageAccounts;
+      nav.querySelector('#storage-link').hidden = !canManageAccounts;
       const menu = nav.querySelector('details');
       const key = 'settings.blog.open';
       menu.open = current === 'blog' || current === 'articles';
@@ -104,7 +108,7 @@
       });
     }
     for (const link of nav.querySelectorAll('a')) {
-      if (link.dataset.item === (managing ? 'manage' : current)) link.setAttribute('aria-current', 'page');
+      if (link.dataset.item === (managing || current)) link.setAttribute('aria-current', 'page');
       link.href = current === 'basic' && link.dataset.item === 'basic' ? '#basic-info' : entryURL(link.getAttribute('href'));
     }
     return managing;
@@ -207,41 +211,69 @@
 
   const nav = document.querySelector('[data-settings-nav]');
   const controls = document.getElementById('account-controls');
-  const wantsManagement = new URLSearchParams(location.search).get('manage') === '1';
+  const mode = new URLSearchParams(location.search).get('manage');
+  const managementView = mode === 'storage' ? 'storage' : mode === '1' ? 'manage' : '';
   if (nav && !controls) {
     // Content settings already require editor access. Only account management needs a separate check.
     settingsNavigation(nav, { showEditor: true });
     request('me').then(({ user, canManageAccounts }) => {
       if (user?.role !== 'editor') settingsNavigation(nav, { showEditor: false });
-      else nav.querySelector('#management-link').hidden = !canManageAccounts;
+      else {
+        nav.querySelector('#management-link').hidden = !canManageAccounts;
+        nav.querySelector('#storage-link').hidden = !canManageAccounts;
+      }
     }).catch(() => {});
     return;
   }
   if (controls) {
     const account = document.getElementById('account');
-    account.hidden = wantsManagement;
+    account.hidden = Boolean(managementView);
     const summary = document.getElementById('account-summary');
     const loginLink = document.getElementById('account-login');
     const usernameForm = document.getElementById('username-form');
+    const planetForm = document.getElementById('planet-form');
     const passwordForm = document.getElementById('password-form');
     const deleteForm = document.getElementById('delete-account-form');
     const usernameStatus = usernameForm.querySelector('[role="status"]');
+    const planetStatus = planetForm.querySelector('[role="status"]');
     const passwordStatus = passwordForm.querySelector('[role="status"]');
     const deleteStatus = deleteForm.querySelector('[role="status"]');
     let currentUsername;
+    const planetFields = planetForm.querySelector('fieldset');
+    const planetPicker = createPlanetAvatar(planetForm, () => currentUsername || '', planetStatus);
+    const random = planetForm.elements.random;
+    let planetVersion;
+
+    async function loadPlanet(planet) {
+      planetForm.elements.code.value = planet.code;
+      planetForm.elements.code.disabled = random.checked = false;
+      planetForm.elements.showAvatar.checked = planet.showAvatar;
+      await planetPicker.load(planet.avatar);
+      planetVersion = planet.version;
+      planetFields.disabled = false;
+      planetStatus.textContent = '';
+    }
+    random.onchange = () => { planetForm.elements.code.disabled = random.checked; };
     const showUsername = username => {
       currentUsername = username;
       summary.textContent = '当前账号 · ' + username;
       usernameForm.elements.username.value = username;
+      planetPicker.preview();
     };
     request('me').then(({ user, canManageAccounts }) => {
-      if (settingsNavigation(nav, { showEditor: user?.role === 'editor', canManageAccounts })) {
-        showManagement();
+      const view = settingsNavigation(nav, { showEditor: user?.role === 'editor', canManageAccounts });
+      if (view) {
+        if (view === 'storage') window.showStorageReport(() => request('storage'));
+        else showManagement();
         return;
       }
       account.hidden = false;
       if (user?.id) {
         showUsername(user.username);
+        request('planet').then(loadPlanet).catch(error => {
+          planetStatus.dataset.error = 'true';
+          planetStatus.textContent = '无法读取星体设置，请确认服务已更新后刷新。';
+        });
         controls.hidden = false;
       } else {
         summary.textContent = '登录后可以管理账号。';
@@ -251,6 +283,20 @@
       account.hidden = false;
       summary.dataset.error = 'true';
       summary.textContent = '无法读取账号，请刷新后重试。';
+    });
+    bindForm(planetForm, planetStatus, async data => {
+      if (!planetVersion) return;
+      planetFields.disabled = true;
+      try {
+        const planet = await request('planet', {
+          code: random.checked ? '' : data.code,
+          avatar: planetPicker.value, showAvatar: planetForm.elements.showAvatar.checked, version: planetVersion,
+        });
+        await loadPlanet(planet);
+        planetStatus.textContent = '星体设置已保存。';
+      } finally {
+        planetFields.disabled = false;
+      }
     });
     bindForm(usernameForm, usernameStatus, async data => {
       const { username } = await request('username', data);

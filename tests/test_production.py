@@ -1,6 +1,7 @@
 import base64
 from contextlib import closing
 from http.client import HTTPConnection
+from io import BytesIO
 import json
 from pathlib import Path
 import tempfile
@@ -43,6 +44,42 @@ class PublishedSiteTest(unittest.TestCase):
             response = client.getresponse()
             return response.status, response.headers, response.read()
 
+    def test_published_social_planets(self):
+        route = '/api/social/planets'
+        self.assertEqual(json.loads(self.request(route)[2]), dict(planets=[], mine=None))
+        admin = self.admin()
+        status, headers, body = self.request(route, cookie=admin)
+        self.assertEqual(status, 200)
+        self.assertEqual(headers['Cache-Control'], 'no-store')
+        key = json.loads(body)['mine']
+        self.assertRegex(key, r'^[0-9a-f]{24}$')
+        self.assertEqual(json.loads(self.request(route)[2]), dict(planets=[key], mine=None))
+        self.assertIsNone(json.loads(self.request(route, cookie=admin, **{'X-Forwarded-Proto': 'http'})[2])['mine'])
+        self.assertEqual(self.request(route, cookie=admin, Origin='https://other.example')[0], 403)
+
+    def test_published_registration_can_opt_in_to_avatar(self):
+        photo = base64.b64encode(b'\x02\xfa\x70' * 128**2).decode()
+        options = dict(username='sample', password='example1', planetCode='planet01',
+                       avatar=photo, showAvatar=True)
+        self.assertEqual(self.request('/api/auth/register-planet', options)[0], 201)
+        sky = json.loads(self.request('/api/social/planets')[2])
+        key = sky['planets'][0]
+        self.assertEqual(sky['appearance'][key]['code'], 'PLANET01')
+        status, headers, _ = self.request('/api/social/avatar/' + key)
+        self.assertEqual(status, 200)
+        self.assertEqual(headers['Content-Type'], 'image/png')
+
+        route = '/api/auth/planet'
+        self.assertEqual(self.request(route)[0], 401)
+        cookie = self.request('/api/auth/login', dict(username='sample', password='example1'))[1]['Set-Cookie'].split(';')[0]
+        self.assertEqual(self.request(route, cookie=cookie, Host='localhost')[0], 403)
+        current = json.loads(self.request(route, cookie=cookie)[2])
+        change = dict(current, avatar=None, showAvatar=False)
+        self.assertEqual(self.request(route, change, cookie, Origin='')[0], 403)
+        self.assertEqual(self.request(route, change, cookie)[0], 200)
+        self.assertEqual(self.request('/api/social/avatar/' + key)[0], 404)
+        self.assertEqual(json.loads(self.request(route, cookie=cookie)[2])['avatar'], current['avatar'])
+
     def test_published_admin_manages_accounts_and_content(self):
         auth = self.http.auth
         auth.create_user('admin', 'password1', 'editor')
@@ -79,6 +116,21 @@ class PublishedSiteTest(unittest.TestCase):
     def admin(self):
         self.http.auth.create_user('admin', 'password1', 'editor')
         return self.request('/api/auth/login', {'username': 'admin', 'password': 'password1'})[1]['Set-Cookie'].split(';')[0]
+
+    def test_online_storage_restricted_to_management_origin(self):
+        admin = self.admin()
+        path = '/api/auth/storage'
+        for headers in [dict(cookie=''), dict(cookie=admin, Origin='https://other.example'),
+                        dict(cookie=admin, Host='localhost'), {'cookie': admin, 'X-Forwarded-Proto': 'http'}]:
+            self.assertEqual(self.request(path, **headers)[0], 403)
+        status, headers, body = self.request(path, cookie=admin)
+        self.assertEqual(status, 200)
+        self.assertEqual(headers['Cache-Control'], 'no-store')
+        data = json.loads(body)
+        self.assertTrue(data['online'])
+        self.assertGreater(data['sections']['内容备份'], 0)
+        self.assertEqual(data['users'][0]['username'], 'admin')
+        self.assertEqual(self.request(path, {}, admin)[0], 403)
 
     def test_live_profile_persists_without_touching_checkout(self):
         admin = self.admin()
@@ -123,15 +175,35 @@ class PublishedSiteTest(unittest.TestCase):
             self.assertEqual(result[0], 200)
             return json.loads(result[2])['blogGallery']
         gallery('create-album', 0, id='album', name='album')
-        photo = gallery('add-photo', 1, id='photo', albumId='album', image=image, width=1, height=1)['photos'][0]
+        from PIL import Image
+
+        original = BytesIO()
+        Image.new('RGB', (1600, 1000), '#40564a').save(original, 'PNG')
+        gallery_image = dict(name='gallery.png', data='data:image/png;base64,' +
+                             base64.b64encode(original.getvalue()).decode())
+        photo = gallery('add-photo', 1, id='photo', albumId='album', image=gallery_image,
+                        width=1600, height=1000)['photos'][0]
         api = '/' + photo['image']['path']
+        private_preview = api.replace('/gallery-assets/', '/gallery-assets/previews/')
         public = api.replace('api/gallery-assets', 'assets/gallery-published')
+        public_preview = public.replace('/gallery-published/', '/gallery-published/previews/')
         self.assertEqual(self.request(api)[0], 403)
+        self.assertEqual(self.request(private_preview)[0], 403)
         self.assertEqual(self.request(public)[0], 404)
+        self.assertEqual(self.request(public_preview)[0], 404)
+        status, headers, preview = self.request(private_preview, cookie=admin)
+        self.assertEqual((status, headers['Content-Type']), (200, 'image/webp'))
+        with Image.open(BytesIO(preview)) as preview_image:
+            self.assertEqual(preview_image.size, (768, 480))
+        self.assertLess(len(preview), len(original.getvalue()))
         gallery('visibility', 2, id='album', public=True)
-        self.assertEqual(self.request(public)[0], 200)
+        self.assertEqual(self.request(public)[2], original.getvalue())
+        self.assertEqual(self.request(public_preview)[2], preview)
+        snapshot = json.loads(self.request('/data/gallery.published.json')[2])
+        self.assertEqual(snapshot['photos'][0]['thumbnail'], public_preview[1:])
         gallery('visibility', 3, id='album', public=False)
         self.assertEqual(self.request(public)[0], 404)
+        self.assertEqual(self.request(public_preview)[0], 404)
         self.assertFalse(json.loads(self.request('/data/gallery.published.json')[2])['photos'])
 
     def test_course_upload_range_and_removal(self):

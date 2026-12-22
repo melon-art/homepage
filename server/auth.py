@@ -1,16 +1,41 @@
 """Small standard-library authentication store for the optional website accounts."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
+import re
 import secrets
 import sqlite3
+import struct
 import threading
 import time
+import zlib
 from pathlib import Path
 
 
 ITERATIONS = 260_000
+
+
+def avatar_png(pixels: str) -> bytes | None:
+    """Accept only a fixed RGB thumbnail. Never serve original file bytes or metadata."""
+    if pixels == '':
+        return None
+    if not isinstance(pixels, str) or len(pixels) != 65536:
+        raise ValueError('头像格式无效，请重新选择图片。')
+    try:
+        raw = base64.b64decode(pixels, validate=True)
+    except ValueError as error:
+        raise ValueError('头像格式无效，请重新选择图片。') from error
+    if len(raw) != 128 * 128 * 3:
+        raise ValueError('头像尺寸无效，请重新选择图片。')
+
+    def chunk(name, content):
+        return struct.pack('>I', len(content)) + name + content + struct.pack('>I', zlib.crc32(name + content))
+
+    rows = b''.join(b'\x00' + raw[i:i+384] for i in range(0, len(raw), 384))
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 128, 128, 8, 2, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
 
 
 class AuthStore:
@@ -36,6 +61,18 @@ class AuthStore:
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 expires_at INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS planets (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                public_key TEXT NOT NULL UNIQUE
+            );
+            CREATE TABLE IF NOT EXISTS upload_owners (
+                asset TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE
+            );
+            CREATE TRIGGER IF NOT EXISTS assign_planet AFTER INSERT ON users
+            BEGIN
+                INSERT INTO planets(user_id, public_key) VALUES (NEW.id, lower(hex(randomblob(12))));
+            END;
             """
         )
         # SQLite can reuse a deleted user's id, even for a same-second registration.
@@ -43,6 +80,30 @@ class AuthStore:
             self.connection.execute("BEGIN IMMEDIATE")
             if not any(row["name"] == "role_version" for row in self.connection.execute("PRAGMA table_info(users)")):
                 self.connection.execute("ALTER TABLE users ADD COLUMN role_version TEXT NOT NULL DEFAULT ''")
+            # Existing accounts get independent, random labels unrelated to login or role.
+            self.connection.execute("""
+                INSERT INTO planets(user_id, public_key)
+                SELECT id, lower(hex(randomblob(12))) FROM users
+                WHERE id NOT IN (SELECT user_id FROM planets)
+            """)
+            columns = {row['name'] for row in self.connection.execute('PRAGMA table_info(planets)')}
+            if 'code' not in columns:
+                self.connection.execute("ALTER TABLE planets ADD COLUMN code TEXT")
+            if 'avatar' not in columns:
+                self.connection.execute("ALTER TABLE planets ADD COLUMN avatar BLOB")
+            if 'show_avatar' not in columns:
+                self.connection.execute("ALTER TABLE planets ADD COLUMN show_avatar INTEGER NOT NULL DEFAULT 0")
+            if 'version' not in columns:
+                self.connection.execute("ALTER TABLE planets ADD COLUMN version TEXT")
+            self.connection.execute("CREATE UNIQUE INDEX IF NOT EXISTS planet_codes ON planets(code)")
+            self._assign_missing_codes()
+
+    def _assign_missing_codes(self):
+        # Preserve the six characters already shown for legacy accounts.
+        rows = self.connection.execute("SELECT user_id, public_key FROM planets WHERE code IS NULL").fetchall()
+        for row in rows:
+            code = self._available_code(row['public_key'][:6].upper())
+            self.connection.execute("UPDATE planets SET code=? WHERE user_id=?", (code, row['user_id']))
 
     @staticmethod
     def _password(password: str, salt: bytes | None = None) -> str:
@@ -79,11 +140,27 @@ class AuthStore:
                 or not any(character.isdecimal() for character in password)):
             raise ValueError("密码至少 8 位，且需包含字母和数字。")
 
-    def create_user(self, username: str, password: str, role: str = "viewer") -> dict:
+    def _available_code(self, code):
+        while self.connection.execute("SELECT 1 FROM planets WHERE code=?", (code,)).fetchone():
+            code = secrets.token_hex(3).upper()
+        return code
+
+    @staticmethod
+    def _planet_code(code):
+        if not isinstance(code, str) or not re.fullmatch(r'[A-Za-z0-9]{0,12}', code.strip()):
+            raise ValueError("星球编号请使用 1–12 位英文字母或数字。")
+        return code.strip().upper()
+
+    def create_user(self, username: str, password: str, role: str = "viewer", *,
+                    code='', avatar='', show_avatar=False) -> dict:
         username = self._username(username)
         self._validate_password(password)
         if role not in {"editor", "viewer"}:
             raise ValueError("账号角色无效。")
+        code = self._planet_code(code)
+        if type(show_avatar) is not bool:
+            raise ValueError("请选择是否展示头像。")
+        image = avatar_png(avatar)
         password_hash = self._password(password)
         try:
             with self.lock, self.connection:
@@ -91,6 +168,14 @@ class AuthStore:
                     "INSERT INTO users(username, password_hash, role, created_at, role_version) VALUES (?, ?, ?, ?, ?)",
                     (username, password_hash, role, int(time.time()), secrets.token_hex(16)),
                 )
+                self._assign_missing_codes()
+                try:
+                    self.connection.execute("""
+                        UPDATE planets SET code=coalesce(nullif(?, ''), code), avatar=?, show_avatar=?
+                        WHERE user_id=?
+                    """, (code, image, show_avatar, cursor.lastrowid))
+                except sqlite3.IntegrityError as error:
+                    raise ValueError("这个星球编号已被使用，请更换编号或选择随机分配。") from error
         except sqlite3.IntegrityError as error:
             raise ValueError("账号名已存在。") from error
         return {"id": cursor.lastrowid, "username": username, "role": role}
@@ -149,6 +234,97 @@ class AuthStore:
             """,
             (token, int(time.time())),
         ).fetchone()
+
+    def social_planets(self, token: str | None) -> dict:
+        with self.lock:
+            rows = self.connection.execute("""
+                SELECT p.public_key, coalesce(p.code, upper(substr(p.public_key, 1, 6))) AS code,
+                       s.user_id IS NOT NULL AS mine,
+                       CASE WHEN p.show_avatar AND p.avatar IS NULL
+                            THEN substr(u.username, 1, 1) END AS initial,
+                       p.show_avatar AND p.avatar IS NOT NULL AS photo
+                FROM planets p JOIN users u ON u.id = p.user_id
+                LEFT JOIN sessions s ON s.user_id = p.user_id AND s.token = ? AND s.expires_at > ?
+                WHERE u.enabled = 1 ORDER BY u.created_at, u.id
+            """, (token, int(time.time()))).fetchall()
+        result = {"planets": [row["public_key"] for row in rows],
+                  "mine": next((row["public_key"] for row in rows if row["mine"]), None)}
+        appearance = {}
+        for row in rows:
+            key = row['public_key']
+            if row['initial'] or row['photo'] or row['code'] != key[:6].upper():
+                appearance[key] = dict(code=row['code'], initial=row['initial'], photo=bool(row['photo']))
+        if appearance:
+            result['appearance'] = appearance
+        return result
+
+    def _planet_settings(self, user_id):
+        row = self.connection.execute("""
+            SELECT public_key, code, avatar, show_avatar, version FROM planets WHERE user_id=?
+        """, (user_id,)).fetchone()
+        return dict(code=row['code'] or row['public_key'][:6].upper(),
+                    version=row['version'] or row['public_key'], showAvatar=bool(row['show_avatar']),
+                    avatar=base64.b64encode(row['avatar']).decode('ascii') if row['avatar'] else '')
+
+    def planet_for_token(self, token: str | None) -> dict | None:
+        with self.lock:
+            account = self._account_for_token(token)
+            return self._planet_settings(account['id']) if account else None
+
+    def update_planet(self, token: str | None, code, avatar, show_avatar, version) -> dict | None:
+        code = self._planet_code(code)
+        if type(show_avatar) is not bool:
+            raise ValueError("请选择是否展示头像。")
+        image = None if avatar is None else avatar_png(avatar)
+        with self.lock, self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            account = self._account_for_token(token)
+            if not account:
+                return None
+            user_id = account['id']
+            self._assign_missing_codes()
+            if self._planet_settings(user_id)['version'] != version:
+                raise ValueError("账号或星体设置已变化，请刷新后再试。")
+            if not code:
+                code = self._available_code(secrets.token_hex(3).upper())
+            try:
+                self.connection.execute("""
+                    UPDATE planets SET code=?, avatar=CASE WHEN ? THEN avatar ELSE ? END,
+                        show_avatar=?, version=? WHERE user_id=?
+                """, (code, avatar is None, image, show_avatar, secrets.token_hex(16), user_id))
+            except sqlite3.IntegrityError as error:
+                raise ValueError("这个星球编号已被使用，请更换编号或选择随机分配。") from error
+            return self._planet_settings(user_id)
+
+    def public_avatar(self, key):
+        with self.lock:
+            row = self.connection.execute("""
+                SELECT p.avatar FROM planets p JOIN users u ON u.id=p.user_id
+                WHERE u.enabled=1 AND p.show_avatar=1 AND p.public_key=?
+            """, (key,)).fetchone()
+        return row['avatar'] if row else None
+
+    def record_uploads(self, token, files):
+        with self.lock, self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            actor = self._account_for_token(token)
+            if actor and actor['role'] == 'editor':
+                self.connection.executemany(
+                    "INSERT OR IGNORE INTO upload_owners(asset, user_id) VALUES (?, ?)",
+                    ((url, actor['id']) for url in files))
+
+    def storage_accounts(self, token):
+        with self.lock, self.connection:
+            self.connection.execute("BEGIN")
+            actor = self._account_for_token(token)
+            if not actor or actor['role'] != 'editor':
+                return None
+            users = self.connection.execute("""
+                SELECT u.id, u.username, u.role, coalesce(length(p.avatar), 0) AS bytes
+                FROM users u LEFT JOIN planets p ON p.user_id = u.id ORDER BY u.id
+            """)
+            owners = self.connection.execute("SELECT asset, user_id FROM upload_owners")
+            return [dict(user) for user in users], dict(owners)
 
     def managed_accounts(self, token: str | None, change: dict | None = None) -> dict | None:
         """Check the signed-in administrator and read or update a consistent account list."""
