@@ -71,7 +71,11 @@ class AuthHTTPTests(unittest.TestCase):
             with self.get('/api/state', cookie) as response:
                 self.assertEqual(json.load(response)['canEditCC'], cookie == editor)
         blank = dict(notes=[], photos=[])
-        admin = {'Cookie': editor}
+        config = dict(verifier=AuthStore._password('test-entry'), key='ab'*32)
+        (self.store.private.parent / 'cc-answer.json').write_text(json.dumps(config))
+        with self.post(api+'/access', dict(answer=' test-entry ')) as response:
+            passed = response.headers['Set-Cookie'].split(';', 1)[0]
+        admin = {'Cookie': editor+'; '+passed}
 
         def rejected(value, expected, code, headers=admin):
             with self.assertRaises(urllib.error.HTTPError) as failure:
@@ -83,7 +87,8 @@ class AuthHTTPTests(unittest.TestCase):
                 return json.load(response)['cc']
 
         rejected(blank, 0, 403, {'X-Homepage-Token': self.http.token})
-        rejected(blank, 0, 403, {'Cookie': viewer})
+        rejected(blank, 0, 403, {'Cookie': editor})
+        rejected(blank, 0, 403, {'Cookie': viewer+'; '+passed})
         self.assertNotIn('cc', self.store.state())
         from PIL import Image
         buffer = io.BytesIO()
@@ -105,12 +110,24 @@ class AuthHTTPTests(unittest.TestCase):
                            photos=[dict(keep=1, alt='新说明'), dict(sample=0)]), 1)
         self.assertEqual(second['photos'][0], dict(photo, alt='新说明'))
         with self.get('/api/state', viewer) as response:
+            self.assertNotIn('cc', json.load(response))
+        with self.get(api, passed) as response:
             self.assertEqual(json.load(response)['cc'], second)
+        letters = self.store.root / 'assets/uploads/cc-letters.txt'
+        letters.write_text('test')
+        with self.assertRaises(urllib.error.HTTPError):
+            self.get('/assets/uploads/cc-letters.txt')
+        with self.get('/assets/uploads/cc-letters.txt', passed) as response:
+            self.assertEqual(response.read(), b'test')
         snapshot = export_public(self.store.root)
         with zipfile.ZipFile(io.BytesIO(self.store.export())) as archive:
             for key in ('image', 'preview'):
                 self.assertIn(photo[key]['path'], archive.namelist())
-                self.assertTrue(snapshot['cc']['photos'][0][key]['path'].startswith('assets/published/'))
+                self.assertNotIn('cc', snapshot)
+                with self.assertRaises(urllib.error.HTTPError):
+                    self.get('/'+photo[key]['path'])
+                with self.get('/api/cc/assets/'+Path(photo[key]['path']).name, passed) as response:
+                    self.assertEqual(response.read(), self.store.asset_path(photo[key]['path']).read_bytes())
         self.assertEqual(save(blank, 2), dict(blank, revision=3))
         rejected(dict(blank, notes=[dict(sample=1)]), 3, 400)
         rejected(first, 2, 409)

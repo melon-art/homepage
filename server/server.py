@@ -3,6 +3,7 @@ import argparse
 import base64
 import copy
 import hashlib
+import hmac
 import io
 import ipaddress
 import json
@@ -85,6 +86,17 @@ def text(value, maximum, label, default=''):
 
 def stamp():
     return time.time_ns() // 1_000_000
+
+
+def attachments(value):
+    if isinstance(value, list):
+        for item in value:
+            yield from attachments(item)
+    elif isinstance(value, dict):
+        if isinstance(value.get('path'), str):
+            yield value
+        for item in value.values():
+            yield from attachments(item)
 
 
 class Store:
@@ -887,12 +899,69 @@ class Handler(SimpleHTTPRequestHandler):
             return False
 
     def session_token(self):
+        return self.cookie_value('homepage_session')
+
+    def cookie_value(self, key):
         cookies = self.headers.get('Cookie', '')
         for item in cookies.split(';'):
             name, _, value = item.strip().partition('=')
-            if name == 'homepage_session':
+            if name == key:
                 return value
         return None
+
+    cc_lifetime = 30 * 86400
+
+    def cc_config(self):
+        path = self.server.store.private.parent / 'cc-answer.json'
+        if not path.is_file():
+            raise Problem('CC 暂时无法验证，请稍后重试。', 503)
+        config = self.server.store.load(path)
+        if not (isinstance(config, dict) and isinstance(config.get('verifier'), str)
+                and re.fullmatch('[0-9a-f]{64}', str(config.get('key', '')))):
+            raise Problem('CC 验证设置无效。', 503)
+        return config
+
+    @staticmethod
+    def cc_signature(config, expires):
+        message = (config['verifier'] + ':' + expires).encode()
+        return hmac.digest(bytes.fromhex(config['key']), message, 'sha256').hex()
+
+    def require_cc(self):
+        self.require_same_origin()
+        token = self.cookie_value('cc_pass') or ''
+        match = re.fullmatch(r'([0-9]{1,12})[.]([0-9a-f]{64})', token)
+        if (not match or int(match[1]) <= time.time()
+                or not hmac.compare_digest(match[2], self.cc_signature(self.cc_config(), match[1]))):
+            raise Problem('请先回答 CC 的问题。', 403)
+
+    def cc_access(self):
+        self.require_same_origin()
+        answer = text(self.read_json().get('answer'), 100, '答案')
+        if not answer:
+            raise Problem('请先输入答案。')
+        config = self.cc_config()
+        if not AuthStore.verify_password(answer, config['verifier']):
+            raise Problem('答错了，再试一次吧。', 403)
+        expires = str(int(time.time()) + self.cc_lifetime)
+        token = expires + '.' + self.cc_signature(config, expires)
+        secure = '; Secure' if self.headers.get('X-Forwarded-Proto') == 'https' else ''
+        self.send_response(204)
+        self.send_header('Set-Cookie', f'cc_pass={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={self.cc_lifetime}{secure}')
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+
+    def cc_read(self, route):
+        self.require_cc()
+        cc = self.server.store.state().get('cc')
+        if route == '/api/cc':
+            self.json({'cc': cc})
+            return
+        url = 'assets/uploads/' + route.removeprefix('/api/cc/assets/')
+        if not any(asset['path'] == url for asset in attachments(cc)):
+            raise Problem('照片不可用。', 404)
+        path = self.server.store.asset_path(url)
+        mime = 'image/webp' if path.suffix == '.webp' else mimetypes.guess_type(path.name)[0]
+        self.send_bytes(path.read_bytes(), mime, cache_control='private, no-store')
 
     def account_user(self):
         token = self.session_token()
@@ -949,7 +1018,10 @@ class Handler(SimpleHTTPRequestHandler):
             profile['cv'] = None
             allowed = session and self.can_download_cv()
             profile['cvAccess'] = dict(allowed=allowed, name=cv['name'] if allowed else '已上传简历')
-        return dict(state, profile=profile)
+        result = dict(state, profile=profile)
+        # CC never travels with general site responses, even after a correct answer.
+        result.pop('cc', None)
+        return result
 
     def editor_state(self, state, user):
         state = self.without_cv(state, session=True)
@@ -985,6 +1057,9 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         try:
             route = unquote(urlsplit(self.path).path)
+            if route == '/api/cc' or route.startswith('/api/cc/assets/'):
+                self.cc_read(route)
+                return
             if route == '/api/auth/me':
                 user = self.account_user()
                 admin = bool(user and user['id'] and user['role'] == 'editor' and self.account_management_origin())
@@ -1077,10 +1152,12 @@ class Handler(SimpleHTTPRequestHandler):
                 with self.server.store.lock:
                     if self.server.store.read()[0]['profile'].get('cv') and not self.can_download_cv():
                         raise Problem('完整备份含简历，请使用有下载权限的管理员账号登录。', 403)
+                    if self.server.store.read()[0].get('cc'):
+                        self.require_cc()
                     archive = self.server.store.export()
                 self.send_bytes(archive, 'application/zip', attachment='homepage-backup.zip')
                 return
-            if route == '/data/site.json':
+            if route in ('/data/site.json', '/data/site.published.json'):
                 self.json(self.without_cv(self.server.store.state(False)))
                 return
             if route == '/data/explore-defaults.json':
@@ -1122,6 +1199,14 @@ class Handler(SimpleHTTPRequestHandler):
             if not path.is_relative_to(asset_root) or not path.is_file():
                 raise Problem('文件不存在。', 404)
             public_root = self.public_root.resolve()
+            if path.is_relative_to((self.server.store.root / 'assets/uploads').resolve()):
+                if path.name.lower() == 'cc-letters.txt':
+                    self.require_cc()
+                else:
+                    site = self.server.store.state()
+                    site.pop('cc', None)
+                    if not any(asset['path'] == relative for asset in attachments(site)):
+                        raise Problem('附件未公开。', 404)
             if path.suffix.lower() == '.pdf' and (path.is_relative_to((self.server.store.root / 'assets/uploads').resolve())
                                                   or path.is_relative_to(public_root / 'assets/published')):
                 # Historical and current CV filenames must not work as static URLs.
@@ -1191,6 +1276,9 @@ class Handler(SimpleHTTPRequestHandler):
             if route == '/api/blog/comments':
                 self.blog_comments(write=True)
                 return
+            if route == '/api/cc/access':
+                self.cc_access()
+                return
             if route == '/api/auth/login':
                 self.auth_login()
                 return
@@ -1235,6 +1323,8 @@ class Handler(SimpleHTTPRequestHandler):
                 raise Problem('请求格式无效。')
             if route == '/api/cc' and (not session_request or not self.account_management_origin()):
                 raise Problem('请登录管理员账号后编辑 CC。', 403)
+            if route == '/api/cc':
+                self.require_cc()
             if route == '/api/food-shops' and (not session_request or not self.account_management_origin()):
                 raise Problem('请登录管理员账号后编辑餐厅。', 403)
             if route in ('/api/course-notes', '/api/course-cover'):
@@ -1261,7 +1351,10 @@ class Handler(SimpleHTTPRequestHandler):
                     self.server.auth.record_uploads(self.session_token(), created)
                 except sqlite3.Error:
                     self.log_error('Upload attribution unavailable')
-            self.json(self.editor_state(state, user))
+            response = self.editor_state(state, user)
+            if route == '/api/cc':
+                response['cc'] = state['cc']
+            self.json(response)
         except Problem as error:
             self.json({'error': str(error)}, error.status)
         except (ValueError, TypeError, KeyError, OverflowError):

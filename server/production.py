@@ -97,10 +97,10 @@ class PublishedHandler(Handler):
                 self.json(self.server.store.gallery())
             elif route.startswith(('/assets/uploads/', '/assets/published/', '/assets/gallery-published/')):
                 self.public_file(route)
-            elif (route in ('/api/state', '/api/cv', '/api/auth/me', '/api/auth/accounts', '/api/auth/storage',
+            elif (route in ('/api/cc', '/api/state', '/api/cv', '/api/auth/me', '/api/auth/accounts', '/api/auth/storage',
                             '/api/auth/planet', '/api/social/planets', '/api/social/messages',
                             '/api/blog/comments', '/api/food-map/comments') or route in self.editor_pages
-                  or route.startswith(('/api/draft-assets/', '/api/gallery-assets/', '/api/social/avatar/', '/api/blog/image/'))):
+                  or route.startswith(('/api/cc/assets/', '/api/draft-assets/', '/api/gallery-assets/', '/api/social/avatar/', '/api/blog/image/'))):
                 super().do_GET()
             else:
                 self.json({'error': '接口不存在。'}, 404)
@@ -121,7 +121,7 @@ class PublishedHandler(Handler):
             self.json({'error': message}, 403)
 
         if (route not in self.account_routes and route not in self.content_routes
-                and route not in ('/api/social/messages', '/api/blog/comments', '/api/food-map/comments')):
+                and route not in ('/api/cc/access', '/api/social/messages', '/api/blog/comments', '/api/food-map/comments')):
             reject('线上不支持此操作。')
             return
         host = self.headers.get('Host')

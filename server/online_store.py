@@ -5,20 +5,9 @@ import re
 import tempfile
 
 if __package__:
-    from .server import Store, Problem, atomic_json
+    from .server import Store, Problem, atomic_json, attachments
 else:
-    from server import Store, Problem, atomic_json
-
-
-def attachments(value):
-    if isinstance(value, list):
-        for item in value:
-            yield from attachments(item)
-    elif isinstance(value, dict):
-        if isinstance(value.get('path'), str):
-            yield value
-        for item in value.values():
-            yield from attachments(item)
+    from server import Store, Problem, atomic_json, attachments
 
 
 def initialize_content(target, public):
@@ -132,6 +121,7 @@ class OnlineStore(Store):
         else:
             url = url.replace('assets/published/', 'assets/uploads/', 1)
             site = self.state()
+            site.pop('cc', None)
             if url == (site['profile'].get('cv') or {}).get('path'):
                 raise Problem('附件未公开。', 404)
             if url.startswith('assets/uploads/') and any(asset['path'] == url for asset in attachments(site)):

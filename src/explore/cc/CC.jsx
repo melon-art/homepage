@@ -3,6 +3,8 @@ import CCEditor from './CCEditor.jsx';
 import PhotoViewer from './PhotoViewer.jsx';
 import {loadLetters, readLetter} from './letters.js';
 
+const photoURL = asset => 'api/cc/assets/'+asset.path.split('/').pop();
+
 // Old previews can contain sample indices. Keep original photo offsets for edits.
 function readContent(saved){
   const notes = saved?.notes ?? [];
@@ -14,7 +16,7 @@ function readContent(saved){
       ...item, ...readLetter(item.text), key:'note-'+revision+'-'+i
     })),
     photos: photos.flatMap((item,i)=>item.sample!=null ? [] : [{
-      src:(item.preview || item.image).path, original:item.image.path, filename:item.image.name,
+      src:photoURL(item.preview || item.image), original:photoURL(item.image), filename:item.image.name,
       ...(item.alt!=null ? {alt:item.alt} : {}),
       keep:i, key:'photo-'+revision+'-'+i
     }])
@@ -57,28 +59,42 @@ function Note({text,author}){
   </button>;
 }
 
-const entryKey = 'homepage.cc.president.v1';
-
-function hasAnswered(){
-  try { return localStorage.getItem(entryKey)==='passed'; }
-  catch { return false; }
+async function readCC(signal){
+  const response = await fetch('api/cc',{cache:'no-store',signal});
+  if(response.status===403) return null;
+  if(!response.ok) throw new Error('暂时无法读取 CC，请稍后再试。');
+  return response.json();
 }
 
-function EntryQuestion({onPass}){
-  const [error,setError] = useState('');
-  function submit(event){
+function EntryQuestion({onPass,initialError}){
+  const [error,setError] = useState(initialError);
+  const [busy,setBusy] = useState(false);
+  async function submit(event){
     event.preventDefault();
+    if(busy) return;
     const input = event.currentTarget.elements.namedItem('answer');
     const answer = input.value.trim();
-    if(answer!=='木鱼'){
-      setError(answer ? '答错了，再试一次吧。' : '请先输入答案。');
+    setBusy(true);
+    setError('');
+    try{
+      if(!answer) throw new Error('请先输入答案。');
+      const response = await fetch('api/cc/access',{
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({answer})
+      });
+      if(response.status===429) throw new Error('尝试次数过多，请稍后再试。');
+      if(!response.ok){
+        const result = await response.json().catch(()=>({}));
+        throw new Error(result.error || '暂时无法验证，请稍后再试。');
+      }
+      const result = await readCC();
+      if(!result) throw new Error('请允许本站使用 Cookie 后重试。');
+      onPass(result);
+    }catch(e){
+      setError(e instanceof TypeError ? '网络连接失败，请重新提交。' : e.message);
+      setBusy(false);
       input.focus();
       input.select();
-      return;
     }
-    try { localStorage.setItem(entryKey,'passed'); }
-    catch { /* Storage may be disabled. Allow this visit. */ }
-    onPass();
   }
   return <div className="cc-entry">
     <form className="cc-question" onSubmit={submit}>
@@ -87,7 +103,7 @@ function EntryQuestion({onPass}){
         <input id="cc-answer" name="answer" type="text" autoComplete="off" enterKeyHint="go"
           placeholder="请输入答案" aria-invalid={!!error} aria-describedby={error?'cc-feedback':undefined}
           onChange={()=>setError('')}/>
-        <button type="submit">进入 CC</button>
+        <button type="submit" disabled={busy}>{busy?'验证中…':'进入 CC'}</button>
       </div>
       {error&&<p id="cc-feedback" role="alert">{error}</p>}
     </form>
@@ -95,16 +111,22 @@ function EntryQuestion({onPass}){
 }
 
 export default function CCContent(props){
-  const [passed,setPassed] = useState(hasAnswered);
+  const [result,setResult] = useState();
   useEffect(()=>{
-    const sync = event=>{
-      if(event.key===entryKey || event.key===null) setPassed(hasAnswered());
-    };
-    window.addEventListener('storage',sync);
-    return ()=>window.removeEventListener('storage',sync);
+    const controller = new AbortController();
+    const refresh = ()=>readCC(controller.signal).then(setResult).catch(()=>{
+      if(!controller.signal.aborted) setResult({error:'暂时无法读取 CC，请稍后再试。'});
+    });
+    refresh();
+    const restore = event=>{if(event.persisted) refresh();};
+    window.addEventListener('pageshow',restore);
+    return ()=>{controller.abort();window.removeEventListener('pageshow',restore);};
   },[]);
-  return passed ? <CCBoard {...props}/> :
-    <CCLayout {...props}><EntryQuestion onPass={()=>setPassed(true)}/></CCLayout>;
+  if(result && !result.error) return <CCBoard {...props} stored={result.cc} onSave={cc=>setResult({cc})}/>;
+  return <CCLayout {...props}>
+    {result===undefined ? <div className="cc-entry" role="status">正在读取…</div> :
+      <EntryQuestion onPass={setResult} initialError={result?.error || ''}/>}
+  </CCLayout>;
 }
 
 function CCLayout({section,navigate,onEdit,children}){
@@ -125,11 +147,10 @@ function CCLayout({section,navigate,onEdit,children}){
   </main>;
 }
 
-function CCBoard({section, navigate}){
+function CCBoard({section, navigate, stored, onSave}){
   const [editing,setEditing] = useState(null);
   const [viewer,setViewer] = useState(null);
   const [saved,setSaved] = useState(false);
-  const stored = SiteStorage.cc;
   const needsLetters = !stored && SiteStorage.mode==='file' && !SiteStorage.online;
   const [initial,setInitial] = useState(null);
   useEffect(()=>{
@@ -173,6 +194,7 @@ function CCBoard({section, navigate}){
   {editing&&<CCEditor content={editing} onClose={ok=>{
     setEditing(null);
     if(ok){
+      onSave(ok);
       setSaved(true);
       window.setTimeout(()=>setSaved(false),2200);
     }

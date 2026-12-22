@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {writeLetter} from './letters.js';
+import {readLetter,writeLetter} from './letters.js';
 
 const imageTypes = ['image/jpeg','image/png','image/webp'];
 
@@ -16,6 +16,7 @@ function Thumbnail({item}){
 
 export default function CCEditor({content,onClose}){
   const dialog = useRef(null), list = useRef(null), upload = useRef(null);
+  const archive = useRef(null);
   const nextId = useRef(0), replacing = useRef(null);
   const [kind,setKind] = useState('notes');
   const [draft,setDraft] = useState(content);
@@ -77,6 +78,34 @@ export default function CCEditor({content,onClose}){
       list.current.scrollTop=0;
     }
   }
+  async function importContent(event){
+    const file = event.target.files[0];
+    event.target.value='';
+    if(!file || busy || dirty || content.revision || rows.length) return;
+    setBusy(true);
+    setError('');
+    try{
+      if(file.size>75*1024*1024) throw new Error();
+      const data = JSON.parse(await file.text());
+      const notes = data.notes.map(({text,sample},i)=>{
+        if(sample!=null || typeof text!=='string' || !text.trim()) throw new Error();
+        return {...readLetter(text),key:'import-note-'+i};
+      });
+      const photos = data.photos.map(({image,alt='',sample},i)=>{
+        const match = /^data:(image\/(?:jpeg|png|webp));base64,/.exec(image.data);
+        if(sample!=null || !match || typeof alt!=='string' || typeof image.name!=='string') throw new Error();
+        const bytes = Uint8Array.from(atob(image.data.slice(match[0].length)),c=>c.charCodeAt(0));
+        if(!bytes.length || bytes.length>5*1024*1024) throw new Error();
+        return {file:new File([bytes],image.name,{type:match[1]}),alt,key:'import-photo-'+i};
+      });
+      if(!notes.length && !photos.length) throw new Error();
+      setDraft({revision:0,notes,photos});
+    }catch{
+      setError('请使用含文字和照片的 CC 数据文件，每张照片不超过 5 MB。');
+    }finally{
+      setBusy(false);
+    }
+  }
   async function save(){
     if(busy || !canSave) return;
     const empty = draft.notes.findIndex(item=>!item.text.trim());
@@ -99,8 +128,7 @@ export default function CCEditor({content,onClose}){
         if(file) return {image:{name:file.name,blob:file},alt};
         return sample==null ? {keep,alt} : {sample,alt};
       });
-      await SiteStorage.saveCC({notes,photos},draft.revision);
-      onClose(true);
+      onClose(await SiteStorage.saveCC({notes,photos},draft.revision));
     }catch(e){
       setError(e.message);
       setBusy(false);
@@ -126,6 +154,10 @@ export default function CCEditor({content,onClose}){
       </div>
       <div className="cc-editor-info">
         <span>{notes?'含署名每条最多 10,000 字':'JPG、PNG、WebP，每张 ≤ 5 MB'}</span>
+        {!content.revision && !dirty && !draft.notes.length && !draft.photos.length && <>
+          <button disabled={busy} onClick={()=>archive.current.click()}>导入图文</button>
+          <input hidden ref={archive} type="file" accept=".json" onChange={importContent}/>
+        </>}
         {rows.some(item=>item.sample!=null)&&<button disabled={busy} onClick={()=>{
           if(window.confirm('从当前列表移除所有示例'+noun+'？保存后生效。')) update(rows.filter(item=>item.sample==null));
         }}>移除示例{noun}</button>}
@@ -159,7 +191,7 @@ export default function CCEditor({content,onClose}){
       </ol>
       {error&&<p role="alert">{error}</p>}
       <div className="cc-editor-foot">
-        <span>{SiteStorage.online?'保存后公开显示':'仅保存到本机'}</span>
+        <span>{SiteStorage.online?'答对后可查看':'仅保存到本机'}</span>
         <button disabled={busy} onClick={cancel}>取消</button>
         <button className="cc-save" onClick={save} disabled={busy||!canSave}>{busy?'保存中…':'保存修改'}</button>
       </div>

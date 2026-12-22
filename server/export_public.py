@@ -41,7 +41,7 @@ def export_public(root=ROOT):
     if site.get('schemaVersion') != 1 or not site.get('initialized'):
         raise ValueError('请先在本机完成资料保存，未导出空白或无效数据。')
     keys = ('schemaVersion', 'revision', 'initialized', 'profileRevision',
-            'profile', 'news', 'updates', 'explore', 'blogAppearance', 'blogArticles', 'courseNotes', 'foodShops', 'cc')
+            'profile', 'news', 'updates', 'explore', 'blogAppearance', 'blogArticles', 'courseNotes', 'foodShops')
     snapshot = {key: copy.deepcopy(site[key]) for key in keys if key in site}
     # Static hosts cannot enforce account permissions.
     snapshot.get('profile', {}).pop('cv', None)

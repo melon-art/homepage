@@ -87,6 +87,11 @@ def proxy_config(commit=None):
         expires 30d;
         try_files $uri =404;
     }
+    location = /api/cc/access {
+        limit_req zone=melatius_cc burst=5 nodelay;
+        limit_req_status 429;
+        client_max_body_size 4k;
+    """ + proxy + """}
     location = /api/course-notes {
         # Includes Base64, the optional PDF first page and JSON metadata.
         client_max_body_size 144m;
@@ -222,7 +227,8 @@ def deploy(commit, source, base=None):
         if previous != commit:
             git('merge', '--ff-only', commit)
         UNIT.write_text(service_config(root))
-        LIMIT.write_text(MARK + '\nlimit_req_zone $binary_remote_addr zone=melatius_accounts:1m rate=3r/s;\n')
+        LIMIT.write_text(MARK + '\nlimit_req_zone $binary_remote_addr zone=melatius_accounts:1m rate=3r/s;\n'
+                         'limit_req_zone $binary_remote_addr zone=melatius_cc:1m rate=10r/m;\n')
         INCLUDE.parent.mkdir(exist_ok=True)
         INCLUDE.write_text(proxy_config(commit))
         if updated_config != text:

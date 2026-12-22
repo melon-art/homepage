@@ -310,6 +310,12 @@ class StorageTests(unittest.TestCase):
                 self.assertIn(b'<h1>Example</h1>', response.read())
                 self.assertEqual(response.headers['Cache-Control'], 'no-store')
             self.assertIn(b'window.example', urllib.request.urlopen(base + '/assets/js/example.js').read())
+            # Unreferenced uploads (including removed CC photos) must stay private.
+            with self.assertRaises(urllib.error.HTTPError) as absent:
+                urllib.request.urlopen(base + '/' + image['path'])
+            self.assertEqual(absent.exception.code, 404)
+            self.store.mutate('profile', dict(expected=self.store.state()['profileRevision'],
+                                              value=dict(photo=dict(name='photo.png', data=PNG))))
             with urllib.request.urlopen(base + '/' + image['path']) as response:
                 self.assertEqual(response.read(), self.store.asset_path(image['path']).read_bytes())
                 self.assertEqual(response.headers['Cache-Control'], 'private, max-age=31536000, immutable')

@@ -45,18 +45,57 @@ class PublishedSiteTest(unittest.TestCase):
             response = client.getresponse()
             return response.status, response.headers, response.read()
 
-    def test_cc_is_public_to_read_and_admin_only_to_save(self):
+    def test_cc_answer_required_for_content_and_photos(self):
+        from server.auth import AuthStore
+        from unittest.mock import patch
+        from PIL import Image
+        import time
+        access = '/api/cc/access'
+        self.assertIn('location = '+access, proxy_config())
+        self.assertEqual(self.request(access, dict(answer='test'))[0], 503)
+        config = dict(verifier=AuthStore._password('test'), key='ab'*32)
+        (self.http.store.private.parent / 'cc-answer.json').write_text(json.dumps(config))
+        self.assertEqual(self.request(access, dict(answer='test'), Origin='')[0], 403)
+        self.assertEqual(self.request(access, dict(answer=' '))[0], 400)
+        status, headers, _ = self.request(access, dict(answer='wrong'))
+        self.assertEqual(status, 403)
+        self.assertIsNone(headers.get('Set-Cookie'))
+        status, headers, _ = self.request(access, dict(answer=' test '))
+        self.assertEqual(status, 204)
+        for attribute in ('Secure', 'HttpOnly', 'SameSite=Strict'):
+            self.assertIn(attribute, headers['Set-Cookie'])
+        passed = headers['Set-Cookie'].split(';')[0]
         site, drafts = self.http.store.read()
         site['explore'] = [dict(id='concepts')]
         self.http.store.commit(site, drafts)
-        payload = dict(expected=0, value=dict(notes=[dict(text='测试')], photos=[]))
-        self.assertEqual(self.request('/api/cc', payload)[0], 403)
+        buffer = BytesIO()
+        Image.new('RGB', (32, 16), 'blue').save(buffer, format='JPEG')
+        upload = dict(name='photo.jpg', data='data:image/jpeg;base64,'+base64.b64encode(buffer.getvalue()).decode())
+        payload = dict(expected=0, value=dict(notes=[dict(text='test')], photos=[dict(image=upload)]))
         admin = self.admin()
-        self.assertTrue(json.loads(self.request('/api/state', cookie=admin)[2])['canEditCC'])
-        self.assertEqual(self.request('/api/cc', payload, admin)[0], 200)
-        public = json.loads(self.request('/api/state')[2])
-        self.assertFalse(public['canEditCC'])
-        self.assertEqual(public['cc'], dict(payload['value'], revision=1))
+        for cookie in ('', passed, admin):
+            self.assertEqual(self.request('/api/cc', payload, cookie)[0], 403)
+        status, _, data = self.request('/api/cc', payload, admin+'; '+passed)
+        self.assertEqual(status, 200)
+        saved = json.loads(data)['cc']
+        for route in ('/api/state', '/data/site.json', '/data/site.published.json'):
+            for cookie in ('', admin, passed):
+                self.assertNotIn('cc', json.loads(self.request(route, cookie=cookie)[2]))
+        self.assertEqual(self.request('/api/cc')[0], 403)
+        self.assertEqual(json.loads(self.request('/api/cc', cookie=passed)[2])['cc'], saved)
+        for kind in ('image', 'preview'):
+            path = saved['photos'][0][kind]['path']
+            for url in (path, path.replace('uploads', 'published')):
+                self.assertEqual(self.request('/'+url)[0], 404)
+            route = '/api/cc/assets/'+Path(path).name
+            self.assertEqual(self.request(route)[0], 403)
+            status, headers, data = self.request(route, cookie=passed)
+            self.assertEqual(status, 200)
+            self.assertIn('no-store', headers['Cache-Control'])
+            self.assertEqual(data, self.http.store.asset_path(path).read_bytes())
+        with patch('time.time', return_value=time.time()+31*86400):
+            self.assertEqual(self.request('/api/cc', cookie=passed)[0], 403)
+            self.assertEqual(self.request(route, cookie=passed)[0], 403)
 
     def test_blog_comments_proxy_requires_https_same_origin_session(self):
         site, drafts = self.http.store.read()
