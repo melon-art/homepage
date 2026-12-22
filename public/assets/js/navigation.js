@@ -120,11 +120,11 @@
       details.append(summary, children);
       links.append(details);
     }
-    const settings = addItem('设置', 'settings.html');
+    const accountLinks = surface.querySelector('.navigation-access');
+    if (accountLinks) links.append(accountLinks.cloneNode(true));
     const close = () => { if (drawer.open) drawer.close(); };
     trigger.addEventListener('click', () => {
       if (!mobile.matches || drawer.open) return;
-      settings.href = surface.querySelector('.settings-link')?.href || 'settings.html';
       for (const link of links.querySelectorAll('a')) {
         if (new URL(link.href).pathname === location.pathname) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');
@@ -148,9 +148,10 @@
     if (attached.has(shell)) return attached.get(shell);
     const surface = shell.querySelector('.navigation-surface');
     if (!surface) return () => {};
-    const settingsLink = surface.querySelector('.settings-link');
-    if (settingsLink && window.SitePages?.entryURL && location.protocol === 'https:') {
-      settingsLink.href = SitePages.entryURL('settings.html');
+    if (window.SitePages?.entryURL && location.protocol === 'https:') {
+      for (const link of surface.querySelectorAll('.navigation-access a')) {
+        link.href = SitePages.entryURL(link.getAttribute('href'));
+      }
     }
     const removeBlogMenu = desktopBlogMenu(surface);
     const compact = mobileNavigation(surface);

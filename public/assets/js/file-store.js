@@ -131,6 +131,8 @@
   })();
   function applyAccessState() {
     document.body.dataset.storageReadonly = String(!state?.canEdit || !!failure);
+    // The local preview can edit with id 0 even when nobody has signed in.
+    document.body.dataset.signedIn = String(!failure && mode !== 'static' && state?.user?.id > 0);
     document.body.dataset.accountViewer = String(state?.user?.role === 'viewer');
     const viewerName = state?.user?.role === 'viewer' ? state.user.username : '';
     if (document.body.dataset.viewerName !== viewerName) {

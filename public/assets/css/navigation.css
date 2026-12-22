@@ -65,6 +65,40 @@
   white-space:nowrap;
 }
 .navigation-shell .site-header :is(.nav-current,.nav-item,.settings-link) { font-weight:600; }
+/* Reserve the same space for both states so the other links stay put. */
+.navigation-access {
+  display:grid;
+  flex:none;
+  align-items:center;
+  color:var(--gold,#866b35);
+  font:600 1rem/1.5 var(--font-site,sans-serif);
+}
+.navigation-access > * { grid-area:1/1; }
+.navigation-access .guest-links { display:flex; align-items:center; white-space:nowrap; }
+.guest-links > span { opacity:.65; }
+.navigation-access .guest-links a {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:44px;
+  min-height:44px;
+  color:inherit;
+  text-decoration:none;
+}
+.navigation-access .guest-links a:is(:hover,:focus-visible) {
+  text-decoration:underline;
+  text-underline-offset:7px;
+  text-decoration-thickness:2px;
+}
+body:not([data-signed-in="true"]) .navigation-access .settings-link,
+body:not([data-signed-in="false"]) .navigation-access .guest-links { visibility:hidden; }
+@media(min-width:821px) and (max-width:1100px) {
+  .site-header .navigation-access { font-size:.9375rem; }
+}
+@media(min-width:821px) and (max-width:880px) {
+  .navigation-shell .site-header nav { gap:6px; }
+  .navigation-shell .site-header :is(.nav-current,.nav-item) { min-width:48px; padding-inline:5px; }
+}
 .navigation-shell.is-hidden .navigation-surface { transform:translateY(calc(-100% - 12px)); pointer-events:none; }
 .navigation-shell.is-hidden:not(:focus-within) .navigation-surface { visibility:hidden; transition:transform 440ms cubic-bezier(.22,.61,.36,1),visibility 0s 440ms; }
 html { scroll-padding-top:calc(var(--site-navigation-height,69px) + 16px); }
@@ -180,6 +214,16 @@ html:has(.mobile-navigation-drawer[open]) { overflow:hidden; }
   text-decoration:none;
 }
 .mobile-navigation-links > span { color:#626b75; }
+.mobile-navigation-links .navigation-access { justify-items:start; padding-inline:6px; }
+.mobile-navigation-links .settings-link {
+  display:flex;
+  align-items:center;
+  width:100%;
+  min-height:44px;
+  padding-inline:6px;
+  color:inherit;
+  text-decoration:none;
+}
 .mobile-navigation-links small { font-weight:400; }
 .mobile-navigation-links a::after { content:none; }
 .mobile-navigation-links a[aria-current="page"] { background:#f8f5ed; color:#866b35; }

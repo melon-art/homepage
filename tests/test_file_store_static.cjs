@@ -6,7 +6,7 @@ const source = fs.readFileSync('public/assets/js/file-store.js', 'utf8');
 async function check(hostname, path, expected, viewer = false) {
   const requests = [];
   const site = { schemaVersion: 1, initialized: true, canEdit: !viewer && hostname !== 'melatius.love',
-    user: viewer ? { role: 'viewer', username: 'viewer_sample' } : null,
+    user: viewer ? { id: 1, role: 'viewer', username: 'viewer_sample' } : null,
     profile: {}, news: [{ image: { name: 'image.png', path } }], updates: [], explore: [] };
   const context = { URL, Blob, Event, console,
     location: { hostname, protocol: 'https:', port: '' },
@@ -25,6 +25,12 @@ async function check(hostname, path, expected, viewer = false) {
   assert.equal(context.SiteStorage.isViewer, viewer);
   assert.equal(context.document.body.dataset.accountViewer, String(viewer));
   assert.equal(context.document.body.dataset.viewerName, viewer ? 'viewer_sample' : '');
+  assert.equal(context.document.body.dataset.signedIn, String(viewer));
+  for (const id of [0, 7, 0]) {
+    site.user = { id, role: 'editor', username: 'test' };
+    await context.SiteStorage.refresh();
+    assert.equal(context.document.body.dataset.signedIn, String(id > 0));
+  }
   assert.equal(requests.some(url => url.endsWith('/api/state')), true);
   if (expected) {
     const entries = await context.SiteStorage.all('news');

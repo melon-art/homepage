@@ -56,7 +56,15 @@ def find_site():
     return matches[0]
 
 
-def proxy_config():
+def proxy_config(commit=None):
+    marker = ''
+    if commit is not None:
+        if not re.fullmatch('[a-f0-9]{40}', commit):
+            raise ValueError('Invalid release ID')
+        marker = ('    location = /release.json {\n'
+                  '        default_type application/json;\n'
+                  '        add_header Cache-Control "no-store" always;\n'
+                  '        return 200 \'{"commit":"' + commit + '"}\';\n    }\n')
     proxy = """
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -65,7 +73,7 @@ def proxy_config():
     """
     pages = ('settings', 'news-edit', 'updates-edit', 'updates-manage', 'explore-edit',
              'explore-manage', 'blog-settings', 'blog-articles-settings')
-    return MARK + '\n' + """
+    return MARK + '\n' + marker + """
     # Revalidate entry pages on every navigation. Exact protected routes still
     # go through the account service and keep their stricter no-store policy.
     location ~* [.]html$ {
@@ -138,7 +146,13 @@ WantedBy=multi-user.target
 """
 
 
-def check_live(minimum_revision):
+def account_pages_ready(page, script):
+    return ('showManagement' in script and
+            ('management-link' in page or
+             ('data-settings-nav="account"' in page and 'management-link' in script)))
+
+
+def check_live(minimum_revision, commit):
     def get(path):
         return run('curl', '--noproxy', '*', '--resolve', 'melatius.love:443:127.0.0.1',
                    '-fsS', '--max-time', '8', 'https://melatius.love/' + path)
@@ -151,8 +165,8 @@ def check_live(minimum_revision):
                     and json.loads(get('data/site.json'))['revision'] == state['revision']
                     and 'albums' in json.loads(get('data/gallery.published.json'))
                     and json.loads(get('api/auth/me')) == {'user': None, 'canManageAccounts': False}
-                    and 'management-link' in get('account-settings.html')
-                    and 'showManagement' in get('assets/js/auth.js')
+                    and json.loads(get('release.json')) == {'commit': commit}
+                    and account_pages_ready(get('account-settings.html'), get('assets/js/auth.js'))
                     and 'login-form' in get('login.html') and get('course-notes.html')):
                 return
         except (subprocess.CalledProcessError, ValueError):
@@ -160,7 +174,7 @@ def check_live(minimum_revision):
     raise RuntimeError('HTTPS verification failed')
 
 
-def deploy(commit, source):
+def deploy(commit, source, base=None):
     if os.geteuid() or not re.fullmatch('[a-f0-9]{40}', commit):
         raise RuntimeError('Requires root and a full Git commit ID')
     config, text, position, root = find_site()
@@ -172,6 +186,8 @@ def deploy(commit, source):
     if git('status', '--porcelain', '--untracked-files=no'):
         raise RuntimeError('Server checkout has local changes')
     previous = git('rev-parse', 'HEAD')
+    if base and previous not in (base, commit):
+        raise RuntimeError('Server version differs from release baseline. Reconcile before deploying.')
     if previous != commit:
         git('fetch', '--no-tags', source, 'refs/heads/main')
         git('merge-base', '--is-ancestor', previous, commit)
@@ -203,14 +219,14 @@ def deploy(commit, source):
         UNIT.write_text(service_config(root))
         LIMIT.write_text(MARK + '\nlimit_req_zone $binary_remote_addr zone=melatius_accounts:1m rate=3r/s;\n')
         INCLUDE.parent.mkdir(exist_ok=True)
-        INCLUDE.write_text(proxy_config())
+        INCLUDE.write_text(proxy_config(commit))
         if updated_config != text:
             config.write_text(updated_config)
         run('nginx', '-t')
         run('systemctl', 'daemon-reload')
         run('systemctl', 'restart', SERVICE)
         run('systemctl', 'reload', 'nginx')
-        check_live(minimum_revision)
+        check_live(minimum_revision, commit)
         run('systemctl', 'enable', SERVICE)
     except BaseException:
         print('Rolling back to', previous, flush=True)
@@ -237,6 +253,7 @@ if __name__ == '__main__':
     if zipfile.is_zipfile(sys.argv[0]):
         with zipfile.ZipFile(sys.argv[0]) as archive, tempfile.TemporaryDirectory() as temp:
             bundle = archive.extract('main.bundle', temp)
-            deploy(archive.read('commit').decode().strip(), bundle)
+            base = archive.read('base').decode().strip() if 'base' in archive.namelist() else None
+            deploy(archive.read('commit').decode().strip(), bundle, base)
     else:
         deploy(sys.argv[1], REPO)

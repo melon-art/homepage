@@ -74,10 +74,44 @@
     });
   }
 
-  function showManagement(link) {
+  function settingsNavigation(nav, { showEditor, canManageAccounts = false }) {
+    const current = nav.dataset.settingsNav;
+    const managing = current === 'account' && canManageAccounts && wantsManagement;
+    nav.innerHTML = `
+      <a href="settings.html" data-item="basic">基本信息</a>
+      <a href="explore-manage.html" data-item="explore">探索广场</a>
+      <details class="blog-settings-menu">
+        <summary>博客</summary>
+        <div>
+          <a href="blog-settings.html" data-item="blog">个人信息</a>
+          <a href="blog-articles-settings.html" data-item="articles">文章编辑</a>
+        </div>
+      </details>
+      <a href="account-settings.html" data-item="account" id="personal-link">账号设置</a>
+      <a href="account-settings.html?manage=1" data-item="manage" id="management-link" hidden>账号管理</a>`;
+    const personal = nav.querySelector('#personal-link');
+    if (!showEditor) {
+      personal.textContent = '账号';
+      nav.replaceChildren(personal);
+    } else {
+      nav.querySelector('#management-link').hidden = !canManageAccounts;
+      const menu = nav.querySelector('details');
+      const key = 'settings.blog.open';
+      menu.open = current === 'blog' || current === 'articles';
+      try { menu.open ||= sessionStorage.getItem(key) === '1'; } catch {}
+      menu.addEventListener('toggle', () => {
+        try { sessionStorage.setItem(key, menu.open ? '1' : '0'); } catch {}
+      });
+    }
+    for (const link of nav.querySelectorAll('a')) {
+      if (link.dataset.item === (managing ? 'manage' : current)) link.setAttribute('aria-current', 'page');
+      link.href = current === 'basic' && link.dataset.item === 'basic' ? '#basic-info' : entryURL(link.getAttribute('href'));
+    }
+    return managing;
+  }
+
+  function showManagement() {
     document.title = '账号管理 · 个人网站';
-    document.getElementById('personal-link').removeAttribute('aria-current');
-    link.setAttribute('aria-current', 'page');
     const panel = document.getElementById('management');
     const list = document.getElementById('accounts');
     const count = document.getElementById('account-count');
@@ -171,16 +205,21 @@
     load();
   }
 
-  const managementLink = document.getElementById('management-link');
+  const nav = document.querySelector('[data-settings-nav]');
   const controls = document.getElementById('account-controls');
-  if (managementLink && !controls) {
-    request('me').then(data => { managementLink.hidden = !data.canManageAccounts; }).catch(() => {});
+  const wantsManagement = new URLSearchParams(location.search).get('manage') === '1';
+  if (nav && !controls) {
+    // Content settings already require editor access. Only account management needs a separate check.
+    settingsNavigation(nav, { showEditor: true });
+    request('me').then(({ user, canManageAccounts }) => {
+      if (user?.role !== 'editor') settingsNavigation(nav, { showEditor: false });
+      else nav.querySelector('#management-link').hidden = !canManageAccounts;
+    }).catch(() => {});
     return;
   }
   if (controls) {
     const account = document.getElementById('account');
-    const managing = new URLSearchParams(location.search).get('manage') === '1';
-    account.hidden = managing;
+    account.hidden = wantsManagement;
     const summary = document.getElementById('account-summary');
     const loginLink = document.getElementById('account-login');
     const usernameForm = document.getElementById('username-form');
@@ -196,9 +235,8 @@
       usernameForm.elements.username.value = username;
     };
     request('me').then(({ user, canManageAccounts }) => {
-      managementLink.hidden = !canManageAccounts;
-      if (managing && canManageAccounts) {
-        showManagement(managementLink);
+      if (settingsNavigation(nav, { showEditor: user?.role === 'editor', canManageAccounts })) {
+        showManagement();
         return;
       }
       account.hidden = false;

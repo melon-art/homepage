@@ -115,6 +115,7 @@ components:
     layout: "114px background band, 96px circular avatar with soft shadow, adjustable cover crop"
     backgroundColor: "{colors.gold-soft}"
   navigation-shell:
+    accountLinks: "Guest login and registration links each have a 44px target. Signed-in users see Settings in the same space. Mobile uses the drawer."
     viewerIdentity: "Viewer account name beside the site wordmark, slightly lowered, 12px #6b737c, one line"
     mobile: "64px scroll-direction bar through 820px; 26.4px icons with 13px side padding; left drawer, 280ms entry, warm-gold Contents heading"
     backgroundColor: "rgba(248,249,250,.76)"

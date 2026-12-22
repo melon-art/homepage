@@ -115,6 +115,7 @@ components:
     layout: "114px background band, 96px circular avatar with soft shadow, adjustable cover crop"
     backgroundColor: "{colors.gold-soft}"
   navigation-shell:
+    accountLinks: "Guest login and registration links each have a 44px target. Signed-in users see Settings in the same space. Mobile uses the drawer."
     viewerIdentity: "Viewer account name beside the site wordmark, slightly lowered, 12px #6b737c, one line"
     mobile: "64px scroll-direction bar through 820px; 26.4px icons with 13px side padding; left drawer, 280ms entry, warm-gold Contents heading"
     backgroundColor: "rgba(248,249,250,.76)"
@@ -316,6 +317,8 @@ NAV-010（同日，当前规则）取代以上不透明背景及原92px高度：
 
 ### Navigation
 
+NAV-014（2026-12-22）更新末项规则。未登录时显示「登录 / 注册」，两个文字链接分别进入对应页面。登录后同一位置只显示「设置」。两种状态共用同一宽度，读取身份时保留空间，其余栏目不移动。821–880px 缩小栏目内边距和最小间距，820px 及以下用抽屉中的同一组链接，保留右上角主页图标。
+
 顶部七个导航项均使用透明背景，不显示悬停方框；Home 当前项与设置保留金色文字。悬停或键盘聚焦时，在文字下方显示统一 72px 长、2px 高、起点与文字左边缘对齐的金色线，以左侧为原点用 scaleX 从 0 展开至 1，时长 260ms，缓动 cubic-bezier(.16, 1, .3, 1)。移开后收起；开启减少动态时取消过渡、直接显示状态，保留键盘焦点轮廓。每项最小宽度 56px，线条附着于文字 span 而非按钮容器；短标签也不影响线长。1100px 以下导航末端预留 16px，避免较长线条导致横向溢出。五个待开发栏目继续只提示待更新，Escape 可关闭提示；窄屏自然换行。
 
 Home 使用 disclosure 按钮（aria-expanded／aria-controls），下方 156px 宽、98% 不透明的 gold-soft 面板，6px 圆角、无外部内边距及现有轻阴影，不添加模糊或装饰。按钮与面板之间用 10px 填充区域连接，鼠标可连续移入；面板在普通文档流之上，不推挤内容。两项 About、News 使用 16px 字、最小高 48px、12px 18px 内边距，无项间隙／单项圆角；加深背景从左至右铺满整栏，首尾贴合容器圆角，不留浅色边缘。常态为正文灰，悬停／键盘焦点为 gold 字与 rgba(134,107,53,.16) 加深背景。About 链接主页 index.html，News 链接全部新闻 news.html。鼠标移出整个 Home／下拉区后收起；Enter 点击开关、方向下键进入首项、Tab 导航、Escape 关闭并恢复按钮焦点，焦点离开后关闭；触屏点击切换及外部点击关闭。保留原金色导航下划线，展开时继续显示。
@@ -327,6 +330,8 @@ Home 使用 disclosure 按钮（aria-expanded／aria-controls），下方 156px 
 段末使用无边框、无填色的行内金色文字按钮，仅收起态前为“...”，4px 字间距，字形／字号／行高继承正文；省略号与按钮不可拆行。收起态为“...展开”，展开态为全文末尾“收起”；悬停仅下划线，键盘保留通用焦点轮廓及 aria-expanded。News 保持原间距并随内容流自然换位，不预留展开空间。不新增高度动画，切换后焦点仍在按钮，需要时把新位置滚动到可见范围。
 
 ### Settings Editor
+
+NAV-015（2026-12-22）管理员在各设置页共用「基本信息、探索广场、博客、账号设置、账号管理」目录。进入卡牌编辑时标记探索广场，进入博客子页时展开博客并标记个人信息或文章编辑。离开博客时保留同一标签页内的展开状态。手机同样使用这份目录，允许自动换行。普通用户只显示「账号」。
 
 首页右侧“设置”透明底金色文字入口纳入同一导航组，字号与内边距遵循其余导航项，避免与获奖的间距不同。`settings.html` 继承白底、灰字、本地字体、金色焦点与浅金按钮，不添加装饰卡片。左上为返回主页；桌面左栏 320px、栏距 54px，“基本信息”／“探索广场”侧栏中当前项使用浅金选中背景。右侧标题后为说明和四组表单：个人资料、About、联系方式、简历；小标题 18px 半粗无衬线。桌面字段双列、24px 间距、宽度上限 820px；分组之间上距 36px、顶内距 28px，以 1px 浅线分隔，不使用卡片。输入框最小高度 52px、12px 圆角、内边距 12px 16px；标签使用 16px 半粗字。保存位于表单下方靠右，最小高度 44px，金色文字、浅金背景，错误／保存提示位于其左侧。保存成功返回主页，失败不跳转且保留输入。
 

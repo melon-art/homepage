@@ -40,7 +40,10 @@ function Header({navigate}){
           const link = <a className={current ? 'nav-current' : 'nav-item'} key={section.id} href={href} data-section-id={section.id} onClick={current ? navigate : undefined} aria-current={current ? 'page' : undefined}><span className="nav-label">{section.label}</span></a>;
           return section.menu ? <div className="home-menu" key={section.id} data-blog-menu>{link}</div> : link;
         })}
-        <a className="settings-link" href="settings.html"><span className="nav-label">设置</span></a>
+        <div className="navigation-access">
+          <div className="guest-links"><a href="login.html">登录</a><span aria-hidden="true">/</span><a href="register.html">注册</a></div>
+          <a className="settings-link" href="settings.html"><span className="nav-label">设置</span></a>
+        </div>
       </nav>
       <p className="navigation-note" role="status" hidden={!notice}>{notice}</p>
     </div>

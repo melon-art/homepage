@@ -41,7 +41,8 @@
       .account-action { text-align: right; }
     }
   </style>
-  <script src="assets/js/site-pages.js?v=464bf8102682" defer></script><script src="assets/js/auth.js?v=52de896509f2" defer></script>
+  <script src="assets/js/site-pages.js?v=464bf8102682" defer></script><script src="assets/js/auth.js?v=ed85da664f67" defer></script>
+  <link rel="stylesheet" href="assets/css/blog-settings-nav.css?v=d6082bcf99df">
 </head>
 <body>
   <div class="settings-page">
@@ -50,10 +51,7 @@
     </header>
     <main class="settings-layout">
       <aside class="settings-sidebar">
-        <nav class="settings-nav" aria-label="设置导航">
-          <a href="account-settings.html" id="personal-link" aria-current="page">账号</a>
-          <a href="account-settings.html?manage=1" id="management-link" hidden>账号管理</a>
-        </nav>
+        <nav class="settings-nav" aria-label="设置导航" data-settings-nav="account"><a href="account-settings.html" aria-current="page">账号</a></nav>
       </aside>
       <section class="settings-main" id="account" aria-labelledby="account-title" hidden>
         <h1 id="account-title">账号设置</h1>
